@@ -1,6 +1,9 @@
 #ifdef ARKOS_STICK
 #include <ArkOS.h>
 #include <ArkKeyboard.h>
+#ifdef ARKOS_INSTALLER
+#include "../Installer/Package.h"
+#endif
 
 using namespace Ark;
 namespace {
@@ -45,6 +48,9 @@ class StickMA final : public Desktop {
             memset(ssid, 0, sizeof ssid);
         }
         page = next;
+#ifdef ARKOS_INSTALLER
+        if (page==Page::Home) return; // Lua owns the Home screen.
+#endif
         row = focus = 0;
         column = -1;
         symbols = caps = false;
@@ -217,6 +223,11 @@ class StickMA final : public Desktop {
         draw();
     }
 public:
+#ifdef ARKOS_INSTALLER
+    void open(int app) { go(Page(int(Page::Apps)+app)); }
+    bool home() const { return page==Page::Home; }
+    bool atWifi() const { return page==Page::Wifi; }
+#endif
     const char* name() const override { return "MA"; }
     void begin() override { go(Page::Home); Serial.println("[ui] home"); }
     void tick(uint32_t now) override {
@@ -226,6 +237,9 @@ public:
         if (e.type == EventType::Home) {
             if (editing() && column >= 0) { int old = column; column = -1; keyboard(row,old,false); }
             else if (page == Page::Password) go(Page::SSID);
+#ifdef ARKOS_INSTALLER
+            else if (page == Page::SSID) go(Page::Wifi);
+#endif
             else go(Page::Home);
         } else if (e.type == EventType::Select) select();
         else if (e.type == EventType::Next || e.type == EventType::Previous) {
@@ -250,5 +264,15 @@ public:
 };
 } // namespace
 
+#ifdef ARKOS_INSTALLER
+namespace Desk {
+static StickMA views;
+Desktop& systemApps() { return views; }
+void openApp(int id) { views.open(id); }
+bool atHome() { return views.home(); }
+bool atWifi() { return views.atWifi(); }
+}
+#else
 Desktop& Ark::desktop() { static StickMA desk; return desk; }
+#endif
 #endif

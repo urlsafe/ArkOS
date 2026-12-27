@@ -1,0 +1,83 @@
+-- ArkOS/2|minimalaurora|MinimalAurora|ArkOS
+-- No animation. Only the shortcut strip changes when you swipe.
+local a=ark
+local bg,card,fg,mint=0x09101a,0x192938,0xf1f7ff,0x61f3ca
+local names={'Settings','Wi-Fi','Bluetooth','Speaker','Mic','Weather'}
+local apps={'settings','wifi','bluetooth','speaker','mic','weather'}
+local keys={'apps','settings','weather'}
+local colors={mint,0x85baff,0xffc76e}
+local page,focus=0,0
+
+local function key(i)
+  local x=5+78*i
+  a.rect(x,87,74,25,i==focus and mint or card,4)
+  a.text(x+10,96,keys[i+1],i==focus and bg or fg)
+end
+
+local function strip()
+  for i=0,2 do
+    local x=8+i*72
+    a.rect(x,13,67,68,card)
+    a.rect(x+8,23,20,3,colors[i+1])
+    a.text(x+6,51,names[page*3+i+1],fg)
+  end
+  a.rect(10,171,232,20,bg)
+  a.text(11,177,page==0 and '01  /  System & network' or '02  /  Audio & weather',0x9fb2c3)
+end
+
+local function clock()
+  if a.stick then
+    a.rect(6,21,232,57,bg)
+    a.text(9,25,a.info('time'),fg,3)
+    a.text(120,32,a.info('date'),fg)
+    a.text(9,63,a.info('weather'),mint)
+  else
+    a.rect(8,94,306,69,bg)
+    a.text(11,97,a.info('time'),fg,4)
+    a.text(151,109,a.info('date'),fg,2)
+    a.text(11,145,a.info('weather'),mint)
+  end
+end
+
+function draw()
+  a.clear(bg)
+  if a.stick then
+    a.text(5,6,'MinimalAurora',mint)
+    for i=0,2 do key(i) end
+    a.text(5,122,'B: next    A: open    Hold A: desktops',fg)
+  else
+    a.text(251,30,'MA',mint,4)
+    strip()
+    a.rect(0,204,320,36,card)
+    for y=215,227,6 do a.rect(14,y,19,2,mint) end
+    a.text(50,218,'Apps',fg)
+    a.text(211,218,'Settings',fg)
+    for k=-1,1 do
+      a.line(291+k,214,307+k,230,mint)
+      a.line(291+k,230,307+k,214,mint)
+    end
+    a.rect(288,220,23,4,mint) a.rect(297,211,4,23,mint)
+    a.circle(299,222,8,mint) a.circle(299,222,4,card)
+  end
+  clock()
+  a.trace('home')
+end
+
+function event(kind,x,y)
+  if kind=='minute' or kind=='weather' then clock()
+  elseif a.stick then
+    if kind=='next' or kind=='previous' then
+      local old=focus
+      focus=(focus+(kind=='next' and 1 or -1))%3
+      key(old) key(focus)
+    elseif kind=='select' then a.open(keys[focus+1]) end
+  elseif kind=='left' or kind=='right' then
+    page=1-page
+    strip()
+    a.trace('page '..(page+1))
+  elseif kind=='tap' then
+    if y>=204 then a.open(x<160 and 'apps' or 'settings')
+    elseif y>=13 and y<81 and x>=8 and x<224 then a.open(apps[page*3+(x-8)//72+1])
+    elseif y>=132 and y<166 then a.open('weather') end
+  elseif kind=='home' then a.open('installer') end
+end

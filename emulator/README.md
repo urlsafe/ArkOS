@@ -6,9 +6,9 @@ CYD Studio provides four ESP32 firmware emulators and three interactive MA previ
 
 ## Run the portable app
 
-1. Download [CYD-Studio-win64.zip](https://github.com/urlsafe/ArkOS/releases/download/0.3.0/CYD-Studio-win64.zip). Extract the entire directory including `_internal`, `firmware` and `source`. No Python installation or USB driver is needed.
+1. Download [CYD-Studio-win64.zip](https://github.com/urlsafe/ArkOS/releases/download/0.4.0/CYD-Studio-win64.zip). Extract the entire directory including `_internal`, `firmware` and `source`. No Python installation or USB driver is needed.
 2. Run `CYD-Studio.exe`. By default QEMU boots Aurora on an ESP32-2432S028R with ILI9341. The UART tab shows boot progress. A slow PC may take considerably longer than the device clock indicates.
-3. Choose **Открыть .bin** or drop a `.bin` onto the EXE in Explorer. Try `firmware/ArkOS-MA-ili9341.bin` for the lightweight desktop. The package contains Aurora and MA for four classic profiles plus Minimal for the original ILI9341 CYD.
+3. Choose **Открыть .bin** or drop a `.bin` onto the EXE in Explorer. Try `firmware/ArkOS-Installer-ili9341.bin` and choose **MinimalAurora** offline. The package contains Installer, standalone Aurora and MA for four classic profiles plus Minimal for the original ILI9341 CYD. Online installation requires a working network and NTP; test it on hardware.
 
 ## Choose a profile
 
@@ -54,7 +54,7 @@ The sensor tab also exposes 12-bit channel endpoints, Z1/Z2 and GPIO34 voltage (
 
 ## State and command line
 
-QEMU keeps flash, NVS and eFuse state under `%LOCALAPPDATA%\ArkOS\CYD Studio\<profile>\<first 24 SHA-256 characters>\`. The original `.bin` stays unchanged. A lock prevents two workers using the same virtual flash. Use `--state` with another folder for a fresh boot. Switching classic boards selects the matching bundled Aurora or MA file. For other firmware check the selected panel and pinout yourself.
+QEMU keeps flash, NVS and eFuse state under `%LOCALAPPDATA%\ArkOS\CYD Studio\<profile>\<first 24 SHA-256 characters>\`. The original `.bin` stays unchanged. A lock prevents two workers using the same virtual flash. Use `--state` with another folder for a fresh boot. Switching classic boards selects the matching bundled Aurora, MA or Installer file. For other firmware check the selected panel and pinout yourself.
 
 ```powershell
 .\CYD-Studio.exe .\firmware\ArkOS-Aurora-st7789.bin --board esp32-2432s028r-st7789 --state .\test-state
@@ -78,10 +78,11 @@ python emulator/test_studio.py
 
 `--fetch` retrieves missing files from the pinned upstream revision. To work offline use `--from-emu C:\path\to\cyd-emu` or point it at the extracted `_internal` folder. `deps.sha256` pins the dependencies. Firmware tests need the built CYD images, including the separate Minimal app. The optional `--out` screenshot argument needs Pillow.
 
-After building the nine classic images, `--portable` recreates `dist/CYD-Studio/` and the ZIP. The launcher loads a private CPython runtime and starts workers with its own `pythonw.exe`. Packaging expects the Windows standalone CPython layout with `DLLs`, `Lib` and `tcl` directories (tested with the uv-managed 3.12.16 build).
+After building the 13 classic images, `--portable` recreates `dist/CYD-Studio/` and the ZIP. The launcher loads a private CPython runtime and starts workers with its own `pythonw.exe`. Packaging expects the Windows standalone CPython layout with `DLLs`, `Lib` and `tcl` directories (tested with the uv-managed 3.12.16 build).
 
 ```powershell
 python tools/images.py -j 1 cyd_ili9341 cyd_st7789 e32r28t_ili9341 e32r28t_st7789 ma ma_st7789 ma_e32r28t_ili9341 ma_e32r28t_st7789 minimal
+python tools/images.py -j 1 arkos arkos_st7789 arkos_e32r28t_ili9341 arkos_e32r28t_st7789
 python emulator/build.py --portable
 python -m pip install Pillow==13.0.0
 python emulator/test_portable.py

@@ -484,7 +484,7 @@ class Studio:
         if self.board == selected:
             return
         if selected not in preview.PROFILES:
-            for desktop in ('Aurora','MA'):
+            for desktop in ('Aurora','MA','Installer'):
                 if self.image == device.bundled(self.last_cyd,desktop) and device.bundled(selected,desktop).is_file():
                     self.image = device.bundled(selected,desktop)
                     break

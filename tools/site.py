@@ -4,10 +4,13 @@ from pathlib import Path
 import json
 import re
 import shutil
+import sys
+import hashlib
 from urllib.parse import urlsplit
 
 from markdown import Markdown
 from pygments.formatters import HtmlFormatter
+import desks
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT/'docs/site'
@@ -16,6 +19,7 @@ REPO = 'https://github.com/urlsafe/ArkOS'
 VERSION = json.loads((ROOT/'lib/ArkOS/library.json').read_text(encoding='utf8'))['version']
 PAGES = {
     'README.md': ('overview.html', 'Getting started'),
+    'docs/INSTALLER.md': ('packages.html', 'Installer & .adesk'),
     'docs/HARDWARE.md': ('hardware.html', 'Hardware & flashing'),
     'emulator/README.md': ('studio.html', 'CYD Studio'),
     'docs/DESKTOP.md': ('desktop.html', 'Create a desktop'),
@@ -23,6 +27,45 @@ PAGES = {
     'docs/API.md': ('api.html', 'API reference'),
     'docs/TESTING.md': ('testing.html', 'Testing & release'),
 }
+
+BOARDS = {
+    'ili9341': ('CYD · ILI9341', 'ESP32', 4),
+    'st7789': ('CYD · ST7789', 'ESP32', 4),
+    'e32r28t-ili9341': ('E32R28T · ILI9341', 'ESP32', 4),
+    'e32r28t-st7789': ('E32R28T · ST7789', 'ESP32', 4),
+    's3-16mb-ili9341': ('ESP32-S3 · external SPI ILI9341', 'ESP32-S3', 16),
+    'stickc-plus2': ('M5StickC Plus2 · K016-P2', 'ESP32', 8),
+    'sticks3': ('M5StickS3 · K150', 'ESP32-S3', 8),
+}
+
+
+def distribution():
+    desks.build(OUT/'desktops')
+    folder = OUT/'firmware'
+    folder.mkdir()
+    options = []
+    for suffix,(name,chip,mb) in BOARDS.items():
+        image = ROOT/'dist'/f'ArkOS-Installer-{suffix}.bin'
+        if not image.is_file() and '--require-firmware' not in sys.argv:
+            continue
+        data = image.read_bytes()
+        offset = 0 if chip=='ESP32-S3' else 4096
+        for pos in (offset, 0x10000):
+            if (data[pos]!=0xe9 or 1 << (data[pos+3]>>4)!=mb or
+                    int.from_bytes(data[pos+12:pos+14],'little') != (9 if offset==0 else 0)):
+                raise ValueError(f'{image.name}: incompatible image header')
+        if b'-- ArkOS/2|minimalaurora|' not in data or b'ArkOS-Installer' not in data or VERSION.encode()+b'\0' not in data:
+            raise ValueError(f'Stale firmware: {image.name}')
+        (folder/image.name).write_bytes(data)
+        manifest = {'name':f'ArkOS · {name}', 'version':VERSION, 'new_install_prompt_erase':False,
+                    'builds':[{'chipFamily':chip,'parts':[{'path':image.name,'offset':0}]}]}
+        (folder/f'{suffix}.json').write_text(json.dumps(manifest),encoding='ascii')
+        options.append(f'<option value="{suffix}" data-sha="{hashlib.sha256(data).hexdigest()}">{escape(name)} · {mb} MB</option>')
+    print(f'Prepared {len(options)} Web Serial manifests and full images.')
+    install=(ASSETS/'install.html').read_text(encoding='utf8').format(boards=''.join(options), version=VERSION)
+    page('install.html','Install ArkOS',install,home=True)
+    shop=(ASSETS/'shop.html').read_text(encoding='utf8').format(public=desks.PUBLIC)
+    page('shop.html','Desktop shop',shop,home=True)
 
 
 def rewrite(match, source):
@@ -115,7 +158,7 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
-    for name in ['style.css','site.js','ark.svg']:
+    for name in ['style.css','site.js','ark.svg','shop.js','install.js']:
         shutil.copy2(ASSETS/name, OUT/name)
     for name in ['Poppins-SemiBold.ttf','Poppins-OFL.txt']:
         shutil.copy2(ROOT/'tools/fonts'/name, OUT/name)
@@ -126,11 +169,12 @@ def main():
     home = (ASSETS/'hero.html').read_text(encoding='utf8')
     body = home.format(wordmark=wordmark(), version=VERSION, release=REPO+'/releases/tag/'+VERSION)
     page('index.html', 'Home', body, home=True)
+    distribution()
     for key in PAGES:
         render(key,search)
     (OUT/'search.js').write_text('const sections = '+json.dumps(search)+';',encoding='utf8')
     check()
-    print(f'Built {len(PAGES)+1} pages, {len(search)} searchable headings. Local links verified.')
+    print(f'Built {len(PAGES)+3} pages, {len(search)} searchable headings. Local links verified.')
 
 
 if __name__=='__main__':

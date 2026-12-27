@@ -60,10 +60,16 @@ def check(config, env, version):
         assert info.count('(valid)') == 2, info
     nm = packages/('toolchain-xtensa-'+chip)/'bin'/('xtensa-'+chip+'-elf-nm'+('.exe' if os.name=='nt' else ''))
     symbols = subprocess.check_output([nm,'-C',build/'firmware.elf'],text=True,errors='replace')
+    stick = 'stick' in env
     assert ('Aurora::begin()' in symbols) == ('ark_font_m11' in symbols) == (desktop=='Aurora')
+    assert ('lua_newstate' in symbols) == (desktop=='Installer')
+    if desktop=='Installer':
+        assert b'desks\0' in (build/'partitions.bin').read_bytes()
+        assert b'-- ArkOS/2|minimalaurora|' in firmware and b'-- ArkOS/2|aurora|' not in firmware
     assert ('Minimal::begin()' in symbols) == (desktop=='Minimal')
-    assert ('MA::begin()' in symbols) == (desktop=='MA')
-    assert ('StickMA::begin()' in symbols) == (env in ('sticks3','stickc_plus2'))
+    assert (' MA::begin()' in symbols) == (desktop=='MA' and not stick)
+    assert ('StickMA::begin()' in symbols) == stick
+    assert (b'ArkOS-Installer' in firmware) == (desktop=='Installer')
     assert 'Ark::Weather::poll' in symbols and '_binary_x509_crt_bundle_start' in symbols
     if desktop != 'Minimal':
         assert 'Ark::Audio::monitor' in symbols and b'This is test!' in firmware
@@ -84,6 +90,11 @@ def main():
     if sys.argv[1:]:
         return  # a partial verification never replaces the release
     assert len(set(bins)) == 2*len(config.envs())
+    package(version, bins)
+
+
+def package(version, bins):
+    """Package the complete set of images after local or matrix build verification."""
     checksum = DIST/'SHA256SUMS.txt'
     checksum.write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n'
                                 for p in sorted(bins)), encoding='ascii',newline='\n')

@@ -1,0 +1,215 @@
+#include "Package.h"
+#include <stdlib.h>
+extern "C" {
+#include <lua.h>
+#include <lauxlib.h>
+}
+
+namespace Desk {
+namespace {
+using Ark::os;
+constexpr int width=ARK_SCREEN_W, height=ARK_SCREEN_H;
+constexpr size_t heapLimit=56*1024;
+constexpr const char* apps[]={"apps","settings","wifi","bluetooth","speaker","mic","weather","about","installer",nullptr};
+constexpr const char* events[]={"down","tap","cancel","home","minute","wifi","ping","bluetooth",
+                                "left","right","next","previous","select","weather"};
+struct Machine {
+    lua_State* L=nullptr;
+    size_t heap=0;
+    int steps=0, calls=0, pixels=0, request=-1;
+    uint32_t next=0;
+    bool timer=false, inApp=false, initializing=false;
+    const Ark::Event* event=nullptr;
+    const char* source=nullptr;
+    size_t size=0;
+} vm;
+
+void* allocate(void*,void* p,size_t before,size_t after) {
+    if (!p) before=0; // Lua passes the type tag for a new allocation.
+    if (!after) { free(p); vm.heap-=before; return nullptr; }
+    if (after>heapLimit-(vm.heap-before)) return nullptr;
+    void* block=realloc(p,after);
+    if (block) vm.heap=vm.heap-before+after;
+    return block;
+}
+void limit(lua_State* L,lua_Debug*) {
+    if (--vm.steps<=0) luaL_error(L,"instruction limit");
+}
+int number(lua_State* L,int arg,int maxValue) {
+    int n=luaL_checkinteger(L,arg);
+    if (n<0 || n>maxValue) luaL_argerror(L,arg,"out of bounds");
+    return n;
+}
+uint16_t color(lua_State* L,int arg) {
+    unsigned rgb=number(L,arg,0xffffff);
+    return ((rgb>>8)&0xf800)|((rgb>>5)&0x7e0)|((rgb>>3)&31);
+}
+void charge(lua_State* L,int pixels) {
+    if (--vm.calls<0 || (vm.pixels-=pixels)<0) luaL_error(L,"drawing limit");
+}
+int clear(lua_State* L) {
+    charge(L,width*height);
+    os.display.fillScreen(color(L,1)); return 0;
+}
+int rect(lua_State* L) {
+    int x=number(L,1,width), y=number(L,2,height);
+    int w=number(L,3,width-x), h=number(L,4,height-y);
+    uint16_t c=color(L,5);
+    int r=lua_isnoneornil(L,6)?0:number(L,6,min(w,h)/2);
+    charge(L,w*h);
+    if (w && h) {
+        if (r) os.display.fillRoundRect(x,y,w,h,r,c);
+        else os.display.fillRect(x,y,w,h,c);
+    }
+    return 0;
+}
+int line(lua_State* L) {
+    int x=number(L,1,width-1), y=number(L,2,height-1);
+    int a=number(L,3,width-1), b=number(L,4,height-1);
+    charge(L,max(abs(x-a),abs(y-b))+1);
+    os.display.drawLine(x,y,a,b,color(L,5)); return 0;
+}
+int circle(lua_State* L) {
+    int x=number(L,1,width-1), y=number(L,2,height-1);
+    int r=number(L,3,min(min(x,width-1-x),min(y,height-1-y)));
+    charge(L,(2*r+1)*(2*r+1));
+    os.display.fillCircle(x,y,r,color(L,4)); return 0;
+}
+int text(lua_State* L) {
+    int x=number(L,1,width-1), y=number(L,2,height-1);
+    size_t n;
+    const char* s=luaL_checklstring(L,3,&n);
+    uint16_t c=color(L,4);
+    int scale=lua_isnoneornil(L,5)?1:number(L,5,4);
+    if (!scale || n>96) return luaL_error(L,"invalid label");
+    char buf[97];
+    n=min(n,size_t((width-x)/(6*scale)));
+    for (size_t i=0;i<n;i++) buf[i]=s[i]>=32 && s[i]<=126?s[i]:'?';
+    buf[n]=0;
+    charge(L,n*48*scale*scale);
+    if (!n || y+8*scale>height) return 0;
+    auto& d=os.display;
+    d.setTextColor(c); d.setTextSize(scale);
+#ifdef ARKOS_STICK
+    d.drawString(buf,x,y);
+#else
+    d.setTextDatum(TL_DATUM);
+    d.drawString(buf,x,y,1);
+#endif
+    d.setTextSize(1);
+    return 0;
+}
+int info(lua_State* L) {
+    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced",nullptr};
+    char buf[64];
+    switch (luaL_checkoption(L,1,nullptr,keys)) {
+        case 0: os.clock.timeStr(buf,sizeof buf); break;
+        case 1: os.clock.dateStr(buf,sizeof buf); break;
+        case 2: os.weather.summary(buf,sizeof buf); break;
+        case 3: lua_pushinteger(L,os.uptimeMs()/1000); return 1;
+        case 4: lua_pushinteger(L,os.freeHeap()); return 1;
+        case 5: lua_pushboolean(L,os.wifi.connected()); return 1;
+        case 6: lua_pushboolean(L,os.bluetooth.enabled()); return 1;
+        case 7: lua_pushinteger(L,os.audio.volume()); return 1;
+        case 8: lua_pushboolean(L,os.clock.synced()); return 1;
+    }
+    lua_pushstring(L,buf); return 1;
+}
+int open(lua_State* L) {
+    if (vm.initializing) return luaL_error(L,"open from event or tick");
+    vm.request=luaL_checkoption(L,1,nullptr,apps);
+    return 0;
+}
+int after(lua_State* L) {
+    int ms=number(L,1,60000);
+    vm.timer=ms!=0;
+    vm.next=millis()+max(16,ms);
+    return 0;
+}
+int trace(lua_State* L) {
+    size_t n;
+    const char* s=luaL_checklstring(L,1,&n);
+    if (n>40 || strspn(s,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ._-")!=n)
+        return luaL_error(L,"invalid trace");
+    charge(L,width*height/2);
+    Serial.printf("[ui] %s\n",s); return 0;
+}
+int init(lua_State* L) {
+    static const luaL_Reg api[]={{"clear",clear},{"rect",rect},{"line",line},{"circle",circle},
+        {"text",text},{"info",info},{"open",open},{"after",after},{"trace",trace},{nullptr,nullptr}};
+    luaL_newlib(L,api);
+    lua_pushinteger(L,width); lua_setfield(L,-2,"w");
+    lua_pushinteger(L,height); lua_setfield(L,-2,"h");
+    lua_pushboolean(L,width==240); lua_setfield(L,-2,"stick");
+    lua_setglobal(L,"ark");
+    if (luaL_loadbufferx(L,vm.source,vm.size,"@desktop.adesk","t")!=LUA_OK) return lua_error(L);
+    lua_call(L,0,0);
+    lua_getglobal(L,"event"); luaL_checktype(L,-1,LUA_TFUNCTION); lua_pop(L,1);
+    lua_getglobal(L,"draw"); lua_call(L,0,0);
+    return 0;
+}
+int paint(lua_State* L) { lua_getglobal(L,"draw"); lua_call(L,0,0); return 0; }
+int handle(lua_State* L) {
+    auto& e=*vm.event;
+    lua_getglobal(L,"event");
+    lua_pushstring(L,events[int(e.type)]);
+    lua_pushinteger(L,e.x); lua_pushinteger(L,e.y);
+    lua_call(L,3,0); return 0;
+}
+int timer(lua_State* L) { lua_getglobal(L,"tick"); lua_call(L,0,0); return 0; }
+bool call(lua_CFunction entry) {
+    lua_State* L=vm.L;
+    if (!L) return false;
+    vm.steps=120; vm.calls=512; vm.pixels=width*height*5; vm.request=-1;
+    lua_sethook(L,limit,LUA_MASKCOUNT,500);
+    // Include API registration, argument construction and result handling in the protected call.
+    lua_pushcfunction(L,entry);
+    if (lua_pcall(L,0,0,0)!=LUA_OK) {
+        const char* why=lua_type(L,-1)==LUA_TSTRING?lua_tostring(L,-1):"runtime error";
+        Serial.printf("[shell] %.110s\n",why);
+        stopShell(); return false;
+    }
+    if (vm.request==8) openInstaller();
+    else if (vm.request>=0) { vm.inApp=true; openApp(vm.request); }
+    return true;
+}
+} // namespace
+
+void stopShell() {
+    if (vm.L) lua_close(vm.L);
+    vm=Machine{};
+}
+bool startShell(const char* data,size_t size) {
+    stopShell();
+    vm.L=lua_newstate(allocate,nullptr);
+    vm.source=data; vm.size=size; vm.initializing=true;
+    bool ok=call(init);
+    vm.source=nullptr; vm.initializing=false;
+    return ok;
+}
+bool redraw() { vm.inApp=false; return call(paint); }
+bool dispatch(const Ark::Event& e) {
+    if (vm.inApp) {
+        systemApps().onEvent(e);
+        return !vm.L || !atHome() || redraw();
+    }
+    if (e.type==Ark::EventType::Home) {
+#ifdef ARKOS_STICK
+        openInstaller(); return true;
+#else
+        // BOOT twice remains a way out even if the shell never opens Settings.
+        static uint32_t last=0;
+        const uint32_t now=millis();
+        if (last && now-last<700) { last=0; openInstaller(); return true; }
+        last=now;
+#endif
+    }
+    vm.event=&e;
+    return call(handle);
+}
+bool frame(uint32_t now) {
+    if (vm.inApp) systemApps().tick(now);
+    else if (vm.timer && int32_t(now-vm.next)>=0) { vm.timer=false; return call(timer); }
+    return true;
+}
+} // namespace Desk

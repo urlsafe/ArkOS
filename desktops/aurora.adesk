@@ -1,0 +1,146 @@
+-- ArkOS/2|aurora|Aurora|ArkOS
+-- The whole desktop, including its boot animation, is downloaded as source.
+local a=ark
+local bg,white,mint,navy,lilac=0x0b1230,0xf8fbff,0x62f4ec,0x151e43,0xb4adff
+local names={'Settings','Wi-Fi','Bluetooth','Speaker','Mic','Weather'}
+local apps={'settings','wifi','bluetooth','speaker','mic','weather'}
+local colors={0x6551e8,0x0b94bb,0x3468ec,0xc44c85,0x9654ce,0xc57a23}
+local splash,page,focus=0,0,0
+local function logo(x,y,c)
+  for k=0,2 do
+    a.line(x-8+k,y+8,x+k,y-9,c)
+    a.line(x+8+k,y+8,x+k,y-9,c)
+  end
+  a.rect(x-4,y+2,11,2,c)
+end
+local function gear(x,y,c,hole)
+  for i=-1,1 do
+    a.line(x-8+i,y-8,x+8+i,y+8,c)
+    a.line(x-8+i,y+8,x+8+i,y-8,c)
+  end
+  a.rect(x-11,y-2,23,4,c) a.rect(x-2,y-11,4,23,c)
+  a.circle(x,y,8,c) a.circle(x,y,4,hole)
+end
+local function icon(i)
+  local n=1+page*3+i
+  local x,y=i*70+39,40
+  local c=colors[n]
+  a.rect(x-24,16,48,48,c,13)
+  if n==1 then gear(x,y,white,c)
+  elseif n==2 then
+    for r=13,5,-4 do
+      a.circle(x,46,r,white) a.circle(x,46,r-2,c)
+    end
+    a.rect(x-15,45,30,15,c,4) a.circle(x,49,2,white)
+  elseif n==3 then
+    a.rect(x-1,27,2,27,white)
+    for j=-1,1,2 do
+      a.line(x,y+13*j,x+8,y+6*j,white)
+      a.line(x+8,y+6*j,x-8,y-6*j,white)
+    end
+  elseif n==4 then
+    a.rect(x-10,36,10,10,white)
+    for k=0,7 do a.rect(x-6+k,36-k,1,10+2*k,white) end
+    a.rect(x+6,36,2,9,white) a.rect(x+10,33,2,15,white)
+  elseif n==5 then
+    a.rect(x-5,26,10,19,white,5)
+    a.rect(x-9,39,2,8,white) a.rect(x+7,39,2,8,white)
+    a.rect(x-8,47,17,2,white) a.rect(x-1,48,3,6,white)
+  else
+    a.circle(x+6,33,8,0xffe87d) a.circle(x-4,41,9,white)
+    a.rect(x-14,40,28,10,white,5)
+  end
+  a.text(x-#names[n]*3,71,names[n],white)
+end
+local function strip()
+  a.rect(4,12,210,72,bg)
+  for i=0,2 do icon(i) end
+  a.rect(90,92,39,4,bg)
+  a.rect(91+page*19,92,17,4,mint,2)
+  a.rect(91+(1-page)*19,92,17,4,0x414c77,2)
+end
+local function dock()
+  a.rect(0,204,320,36,navy)
+  a.rect(9,209,26,26,0x5945df,8) logo(21,222,white)
+  a.text(48,218,'Aurora',white)
+  a.text(229,218,a.info('time'),mint)
+  gear(299,222,white,navy)
+end
+local function widgets()
+  a.rect(214,15,106,80,bg)
+  a.text(220,27,a.info('time'),white,3)
+  a.text(228,63,a.info('date'),lilac)
+  a.rect(17,144,286,45,navy,12)
+  a.circle(40,166,9,mint)
+  a.text(61,155,'WEATHER',lilac)
+  a.text(61,171,a.info('weather'),white)
+  dock()
+end
+local function pocket()
+  a.clear(bg) logo(16,17,mint) a.text(36,10,'Aurora',white,2)
+  a.text(169,12,a.info('time'),mint,2)
+  a.text(11,40,a.info('weather'),lilac)
+  for i=0,2 do
+    local n=page*3+i+1
+    local x=6+i*77
+    a.rect(x,62,73,39,i==focus and mint or colors[n],9)
+    a.text(x+36-#names[n]*3,78,names[n],i==focus and bg or white)
+  end
+  a.text(10,116,'B: browse   A: open      page '..(page+1)..'/2',white)
+end
+local function home()
+  if a.stick then pocket() else
+    a.clear(bg)
+    -- Layered waves; preserve this region during page changes.
+    for i=0,63 do
+      local x=i*5
+      local y=103+(i-32)*(i-32)//32
+      a.rect(x,y,5,204-y,0x263376)
+      local z=116+(i-47)*(i-47)//40
+      a.rect(x,z,5,204-z,0x493c93)
+      a.rect(x,z,5,2,lilac)
+    end
+    strip() widgets()
+  end
+  a.trace('home')
+end
+function draw()
+  if splash>=4 then home() return end
+  local x,y=a.w//2,a.h//2
+  a.clear(bg)
+  a.circle(x,y-24,34,0x392b8b) a.circle(x,y-24,26,0x6152e6)
+  logo(x-1,y-24,white)
+  a.text(x-54,y+18,'Aurora',white,3)
+  a.rect(x-72,y+54,144,5,navy,2)
+  a.trace('splash')
+  a.after(80)
+end
+function tick()
+  splash=splash+1
+  if splash>=4 then home() return end
+  a.rect(a.w//2-72,a.h//2+54,splash*36,5,mint,2)
+  a.after(80)
+end
+function event(kind,x,y)
+  if splash<4 then
+    if kind=='tap' or kind=='select' or kind=='home' then splash=4 a.after(0) home() end
+    return
+  end
+  if kind=='weather' or kind=='minute' then
+    if a.stick then pocket() else widgets() end
+  elseif a.stick then
+    if kind=='select' then a.open(apps[page*3+focus+1])
+    elseif kind=='next' or kind=='previous' then
+      local n=(page*3+focus+(kind=='next' and 1 or -1))%6
+      page,focus=n//3,n%3
+      pocket()
+    end
+  elseif kind=='left' or kind=='right' then
+    page=1-page strip() a.trace('page '..(page+1))
+  elseif kind=='tap' then
+    if y>=204 then a.open(x>277 and 'settings' or 'apps')
+    elseif x>=4 and x<214 and y>=12 and y<84 then a.open(apps[page*3+(x-4)//70+1])
+    elseif y>=84 and y<110 and x<214 then page=1-page strip()
+    elseif y>=144 and y<189 then a.open('weather') end
+  elseif kind=='home' then page=0 strip() end
+end

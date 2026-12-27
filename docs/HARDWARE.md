@@ -4,7 +4,7 @@
 
 ## CYD and E32R28T
 
-ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash, DIO at 40 MHz and `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
+ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash and DIO at 40 MHz. Installer uses `desks4.csv`; standalone images use `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
 
 | Function | ESP32 GPIO |
 |---|---|
@@ -20,7 +20,7 @@ The ST7789 color order is RGB for E32R28T and BGR for CYD. The initial landscape
 
 ## ESP32-S3 with 16 MB flash
 
-`s3_16mb` and `ma_s3_16mb` target an ESP32-S3-DevKitC-1 with 16 MB flash, DIO at 80 MHz, `default_16MB.csv` and **external SPI ILI9341 and XPT2046**. PSRAM is optional. An integrated CYD S3 may use different pins, parallel RGB, an I/O expander or capacitive touch. Check its exact model and schematic before using this profile. A different bus or touch controller needs driver work.
+`arkos_s3_16mb`, `s3_16mb` and `ma_s3_16mb` target an ESP32-S3-DevKitC-1 with 16 MB flash, DIO at 80 MHz and **external SPI ILI9341 and XPT2046**. Installer uses `desks16.csv`; standalone images use `default_16MB.csv`. PSRAM is optional. An integrated CYD S3 may use different pins, parallel RGB, an I/O expander or capacitive touch. Check its exact model and schematic before using this profile. A different bus or touch controller needs driver work.
 
 | External device | ESP32-S3 GPIO |
 |---|---|
@@ -35,7 +35,7 @@ Disconnect power before wiring. Use a common ground and 3.3 V logic. Keep biased
 
 ## M5Stick with 8 MB flash
 
-MA uses M5Unified and M5GFX in landscape at 240 × 135. Both targets use `default_8MB.csv`. Their binaries are specific to the device. The name “Plus3” is ambiguous; check the printed SKU before using either profile.
+Installer and native MA use M5Unified and M5GFX in landscape at 240 × 135. Installer uses `desks8.csv` and native MA uses `default_8MB.csv`. Their binaries are specific to the device. The name “Plus3” is ambiguous; check the printed SKU before using either profile.
 
 | Function | [StickC Plus2 K016-P2](https://docs.m5stack.com/en/core/M5StickC%20PLUS2) | [StickS3 K150](https://docs.m5stack.com/en/core/StickS3) |
 |---|---|---|
@@ -61,6 +61,8 @@ The 4 MB layout has one 3 MiB app partition. The 8 MB layout has two `0x330000` 
 
 ## Back up and flash
 
+**Installer changes the partition table.** Back up the entire board, including any old SPIFFS volume. Install the full image at `0x0` when migrating. A dedicated 128 KiB NVS partition named `desks` occupies the start of the former filesystem at `0x310000` (4 MB), `0x670000` (8 MB) or `0xc90000` (16 MB). A merged file stops after the app, so a saved shell can survive reflashing. To start fresh, after backing up, erase only that region with `python -m esptool --port COM5 erase_region 0x310000 0x20000` for the **4 MB Installer layout only**. Check the matching [partition CSV](../include) before using any erase command.
+
 Use a reliable USB data cable. Close serial monitors before flashing. These commands use esptool 4.x in a separate Python environment. Substitute your port and the exact file. On Linux the port may be `/dev/ttyUSB0` or `/dev/ttyACM0`.
 
 ```sh
@@ -74,7 +76,7 @@ Store the backup privately because it can contain settings and credentials. Comp
 Example for **classic ESP32 CYD with ILI9341**, using a full image:
 
 ```sh
-python -m esptool --chip esp32 --port COM5 --baud 460800 write_flash 0x0 dist/ArkOS-MA-ili9341.bin
+python -m esptool --chip esp32 --port COM5 --baud 460800 write_flash 0x0 dist/ArkOS-Installer-ili9341.bin
 ```
 
 For S3 use `--chip esp32s3` with its matching file. Reset after a successful verification. If the board cannot enter download mode, follow the vendor's BOOT/EN sequence and retry at 115200 baud. Leave secure boot or flash encryption configurations to the board's existing provisioning process. Do not erase a board just to resolve a display mismatch.

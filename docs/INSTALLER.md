@@ -1,0 +1,127 @@
+# ArkOS-Installer and Lua desktops
+
+An `.adesk` is a complete Lua source file. The author writes the drawing code, decides how controls work and can implement features inside the shell. [Ember](../desktops/ember.adesk) has a stopwatch. [Terminal](../desktops/terminal.adesk) has a command palette with a live status page. [Aurora](../desktops/aurora.adesk) draws its own splash, icons, wallpaper, weather card and bottom panel. You can change all of these without compiling or flashing firmware.
+
+The board runs the code locally. ArkOS owns the hardware, network services and system apps. The [native C++ guide](DESKTOP.md) covers adding drivers, new system capabilities and standalone firmware. Install only shells you trust: they can draw arbitrary interfaces and see input while they are active.
+
+## Flash once
+
+1. Identify the [board, panel and flash size](HARDWARE.md). Back up the board. Installer needs a dedicated partition, so use the full image for the first installation. The 16 MB S3 profile assumes external SPI ILI9341 and XPT2046 modules.
+2. Close serial monitors and connect a data cable. Open [Install ArkOS](https://urlsafe.github.io/ArkOS/install.html) over HTTPS in desktop Chrome or Edge. Select your exact board, confirm the backup, choose **Connect & flash**, select the USB port and confirm installation in ESP Web Tools. Keep power connected until it finishes.
+3. If the ROM does not respond, hold BOOT while tapping EN and release BOOT when connected. Use the [vendor procedure for Stick](HARDWARE.md#m5stick-with-8-mb-flash). Alternatively download the matching full Installer `.bin` and [flash it at 0x0](HARDWARE.md#back-up-and-flash). Never write a Lua file to a flash offset.
+4. Close the dialog and restart. Look for **ArkOS-Installer** on the screen or `[installer] menu` at 115200 baud. Standalone Aurora, MA and Minimal images boot directly to their own UI.
+
+## Choose and switch desktops
+
+- **Aurora** downloads the shell over Wi-Fi. Tap or press BOOT during the splash to skip it. On Stick press A.
+- **MinimalAurora** runs the [offline recovery shell](../desktops/minimalaurora.adesk) embedded in the firmware. It opens immediately, skips animations and updates just the affected shortcuts on a swipe or button press.
+- **Desktop shop** lists the official and community shells. Use **Next page** to cycle through groups of three. Select a name to download, start and save it.
+- **Wi-Fi setup** opens the native radio screen. Select **Connect**, enter the exact 2.4 GHz network name, choose **Next**, enter the key and select **Join**. If an online install opened setup, it resumes on connection. Wi-Fi credentials stay in RAM. The clock and [weather services](API.md#clock-and-weather) start when connected.
+- **Resume** reloads your saved shell from flash. Only one shell is saved. Keep your own copies to switch back over USB.
+
+On reboot a saved shell starts after 1.6 seconds, even offline. Tap during that interval or press B on Stick to stay in the menu. In a touch app, choose **Settings → Desktops**. From a touch shell press BOOT twice within 700 ms to get back even without a Settings shortcut. On Stick, B advances, holding B normally moves back and A selects. Hold A to leave a system app, then hold A on the desktop to return to Installer. A shell can customize short presses and swipes.
+
+## Create a shell
+
+Save the following as `bench.adesk` in a text editor. Tap the upper part of the screen or press A to count. Swipe or press B to reset. Tap the bottom band or hold B to open the Apps catalog. Returning from an app preserves the count.
+
+```lua
+-- ArkOS/2|bench|Bench|Your Name
+local n = 0
+local bg, ink = 0x0b1621, 0x77ffcc
+
+local function count()
+  ark.rect(12, 40, ark.w - 24, 38, bg)
+  ark.text(14, 46, 'Count '..n, ink, 3)
+end
+
+function draw()
+  ark.clear(bg)
+  ark.text(14, 12, 'Bench   '..ark.info('time'), 0xffffff, 2)
+  count()
+  ark.rect(0, ark.h - 36, ark.w, 36, ink)
+  ark.text(14, ark.h - 26, ark.stick and 'Hold B: Apps' or 'Apps >', bg, 2)
+end
+
+function event(kind, x, y)
+  if kind == 'previous' or (kind == 'tap' and y >= ark.h - 36) then
+    ark.open('apps')
+  elseif kind == 'select' or kind == 'tap' then
+    n = n + 1
+    count()
+  elseif kind == 'next' or kind == 'left' or kind == 'right' then
+    n = 0
+    count()
+  elseif kind == 'minute' then
+    draw()
+  elseif kind == 'home' then
+    ark.open('installer')
+  end
+end
+```
+
+The first line is a Lua comment with four pipe-separated fields: `-- ArkOS/2|id|name|author`. Use UTF-8 without a BOM, LF line endings and no NUL bytes. Keep the whole file within 16,384 bytes. The ID matches the filename without `.adesk`: 1–24 lowercase letters, digits or hyphens, starting with a letter or digit. Name (1–16 characters) and author (1–24) accept ASCII letters, numbers, spaces, dots, underscores and hyphens. Avoid surrounding spaces and leading hyphens. The prototype JSON layout format and precompiled bytecode are unsupported.
+
+Run `python tools/desks.py bench.adesk` to check metadata, size and SHA-256. To compile and run your code with the same Lua interpreter as the device, install GCC and G++, then run these commands from the source root:
+
+```sh
+python tools/test_host.py
+.pio/host/installer-touch bench.adesk
+.pio/host/installer-stick bench.adesk
+```
+
+On Windows use `.pio\host\installer-touch.exe` and `.pio\host\installer-stick.exe`. The two executables run the first frame and five 100 ms steps with simulated drivers. Test gestures and app transitions separately. The board's UART reports `[shell]` errors with source lines where available.
+
+## Lua lifecycle and drawing API
+
+Write ordinary Lua 5.4 code: functions, locals, tables, closures, arithmetic, loops and conditionals. The only initial global API is `ark`. Use integer division `//` for pixel math and `..` to join strings and numbers. Standard libraries and base helpers such as `pairs`, `print`, `require`, `load` and `math` are absent. Use `for i=1,#items do ... end` to visit an array. Integers and floats are 32-bit.
+
+| Callback | When ArkOS calls it |
+|---|---|
+| `draw()` | Required. Once after loading the file and again after leaving a system app. Reconstruct the screen from your state. |
+| `event(kind, x, y)` | Required. Receives one event at a time. Decide what to redraw. Return quickly so the kernel can poll input and audio. |
+| `tick()` | Required if you use `ark.after(ms)`. Called once at or after the deadline. Schedule again to animate. |
+
+Touch events: `down`, `tap`, `cancel`, `left`, `right`, `home` (BOOT). Use `x,y` for touches. Capture the pressed target on `down` for precise keys, activate on `tap` and cancel on a drag. Stick events: `select` (A), `next` (B), `previous` (hold B). Holding A on Home is reserved for Installer. Both platforms send `minute`, `wifi`, `bluetooth`, `ping` and `weather` changes. Read fresh values inside the handler.
+
+| API | Behavior |
+|---|---|
+| `ark.w`, `ark.h`, `ark.stick` | 320 × 240 on touch, 240 × 135 on Stick. `ark.stick` is a boolean. |
+| `ark.clear(rgb)` | Fill the display. Colors are integers `0xRRGGBB`, converted to RGB565. |
+| `ark.rect(x,y,w,h,rgb[,radius])` | Filled rectangle, optionally rounded. Radius is at most half the shorter side. |
+| `ark.circle(x,y,radius,rgb)` | Filled circle, centered at `x,y`. |
+| `ark.line(x1,y1,x2,y2,rgb)` | Single-pixel line between two points. |
+| `ark.text(x,y,value,rgb[,scale])` | Top-left aligned, transparent background, 6 × 8 cells at scale 1. Scales 1–4. Up to 96 bytes. Printable ASCII; other bytes become `?`. Labels clip on the right. Erase the old area before writing a shorter label. |
+| `ark.info(key)` | `time`, `date`, `weather` return strings. `uptime` (seconds), `heap` (free bytes) and `volume` (percent) return integers. `wifi`, `bluetooth` and `synced` report connection, enabled radio and clock sync as booleans. |
+| `ark.open(id)` | Request `apps`, `settings`, `wifi`, `bluetooth`, `speaker`, `mic`, `weather`, `about` or `installer` from a user event or timer. The last request runs after the callback returns. |
+| `ark.after(ms)` | Replace the shell's one pending timer. Use 1–60,000 ms (minimum actual delay 16 ms), or zero to cancel. Timers pause while system apps own the screen; overdue work runs on return. |
+| `ark.trace(label)` | Print a short `[ui]` marker at 115200 baud. Use up to 40 ASCII letters, digits, spaces, dots, hyphens or underscores. |
+
+Coordinates are integer pixels from `(0,0)` at the top left. Keep shapes entirely inside the display. Lua locals survive visits to system apps. Leaving for Installer or restarting destroys that state. The source file persists. For example, Ember saves a start timestamp in a local and calculates elapsed time from `ark.info('uptime')` after returning from Speaker.
+
+## Runtime limits
+
+[Shell.cpp](../src/desktops/Installer/Shell.cpp) creates a separate Lua state with a 56 KiB allocation limit. Loading, parsing and live objects share the budget. Each protected callback has an instruction hook at roughly 60,000 Lua instructions, 512 drawing or trace calls and a drawing budget equivalent to five screens. A trace costs half a screen. The first callback includes file initialization and `draw()`. Large code or data can exhaust memory before the file size limit. Draw small changed regions. Use timers instead of a busy loop.
+
+The runtime has no raw filesystem, HTTP, GPIO, native module loader, debug library or access to Wi-Fi credentials. System apps own credential input. These limits help recovery; this early alpha has no process isolation. A shell can imitate another screen. Only enter credentials in the trusted Installer or native Wi-Fi view. Review code before installing it.
+
+## Send a local file
+
+Open the device's Installer **main menu**, close other serial clients and use [Send a desktop over USB](https://urlsafe.github.io/ArkOS/shop.html#transfer). Choose the file, click **Connect & send** and select the board. Some USB bridges restart on open. Stay in Installer if needed. Avoid connecting to untrusted hosts while this menu is open.
+
+The Web Serial client opens at 115200 baud. Each ASCII command ends with LF. Send `ARK:BEGIN`, wait for `ARK:READY`, then send `ARK:DATA:` followed by up to 64 bytes as lowercase hex and wait for `ARK:ACK` per chunk. Finish with `ARK:END:` and the 64-character lowercase SHA-256 of the original bytes. `ARK:SAVED` confirms startup and storage. `ARK:ERROR` indicates rejection. A 10-second pause cancels the transfer. After a timeout start again from the beginning.
+
+## Storage and recovery
+
+[Store.cpp](../src/desktops/Installer/Store.cpp) uses fixed HTTPS origins, the ESP-IDF certificate bundle and no redirects. [Package.cpp](../src/desktops/Installer/Package.cpp) parses the catalog and header. Installer checks ID, name, author, size and SHA-256 against the catalog. HTTPS and the publishing account protect the index. There are no independent author signatures. A USB hash verifies the transfer only.
+
+After verifying a candidate in RAM, Installer compiles it, runs its top-level code and calls `draw()` before writing the original source to `arkdesk/active` in the `desks` NVS partition. An invalid transfer, syntax error or failed first draw leaves the previous shell available through **Resume**. Errors in later events or timers stop the shell and return to Installer. There is no automatic rollback for those errors. Select MinimalAurora to replace a faulty shell offline.
+
+If an online install fails, check DNS, HTTPS and NTP (UDP 123). Wait for weather sync to finish. Supabase Storage is the primary origin. The GitHub Pages mirror handles transport and HTTP failures, including a paused free project. Reload the catalog after an integrity error. Wi-Fi emulation in CYD Studio is limited; use offline setup or the automated UART scenario there.
+
+## Publish a desktop
+
+1. Add `<id>.adesk` under [desktops/](../desktops). Choose a unique ID. Credit the author and use code you have permission to distribute under the project license.
+2. Run `python tools/desks.py` and `python tools/test_host.py`. Check app access, navigation, startup, a cold boot and both screen sizes. The catalog holds 16 entries and 4,096 bytes including both official defaults. Include screenshots and test details in a [pull request](https://github.com/urlsafe/ArkOS/pulls).
+3. A maintainer reviews the code, behavior and resource use. GitHub Pages publishes the mirror after merge. Public users can read the shop. A submission grants no storage privileges.
+4. Maintainers: use the public Supabase Storage bucket `arkos-desktops`, path `v2/`, 16,384-byte object limit, `text/plain` and `application/json` MIME types, and no anonymous write policies. On a trusted workstation provide a server-side project key via `ARKOS_STORAGE_KEY` and run `python tools/desks.py --publish`. Add `--configure-bucket` once to update the file size and MIME limits on the existing public bucket. The tool uploads reviewed files first, uploads `catalog.json` last and verifies the public bytes. Never put keys in firmware, a website, PR or commit. For a private fork change the URLs in [desks.py](../tools/desks.py) and `Store.cpp`, then rebuild firmware and site.

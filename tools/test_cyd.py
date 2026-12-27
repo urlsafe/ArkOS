@@ -1,5 +1,6 @@
 """Smoke-test an ArkOS image on an isolated virtual CYD (Windows, cydemu)."""
 import argparse
+import hashlib
 import json
 import multiprocessing
 from pathlib import Path
@@ -14,6 +15,7 @@ def main():
     parser.add_argument("image", type=Path, help="merged firmware or PlatformIO build directory")
     parser.add_argument("--minimal", action="store_true")
     parser.add_argument("--ma", action="store_true", help="Minimal Aurora (no splash)")
+    parser.add_argument('--installer', action='store_true', help='exercise offline setup and USB package installation')
     parser.add_argument("--st7789", action="store_true")
     parser.add_argument("--e32r28t", action="store_true")
     parser.add_argument("--typing", action="store_true", help="compare fast and slow typing via the display")
@@ -27,14 +29,15 @@ def main():
     # QEMU keeps the flash files open for the lifetime of its process. Keep the
     # device separate from any running emulator, including CYDEMU_STATE overrides.
     with tempfile.TemporaryDirectory(dir=args.out.resolve()) as state:
-        worker = multiprocessing.get_context("spawn").Process(target=exercise, args=(args, state))
-        worker.start()
-        worker.join()
-        if worker.exitcode:
-            raise SystemExit(f"Virtual CYD exited with code {worker.exitcode}")
+        for restart in ([False, True] if args.installer else [False]):
+            worker = multiprocessing.get_context("spawn").Process(target=exercise, args=(args, state, restart))
+            worker.start()
+            worker.join()
+            if worker.exitcode:
+                raise SystemExit(f"Virtual CYD exited with code {worker.exitcode}")
 
 
-def exercise(args, state):
+def exercise(args, state, restart=False):
     sys.path.insert(0, str(args.emulator.resolve()))
     from cydemu.boards import get_board
     from cydemu.flashimg import FlashChip
@@ -44,7 +47,8 @@ def exercise(args, state):
     board = ("e32r28t" if args.e32r28t else "esp32-2432s028r") + ("-st7789" if args.st7789 else "")
     chip = FlashChip(Path(state))
     chip.ensure_efuse()
-    chip.flash(args.image.resolve())
+    if not restart:
+        chip.flash(args.image.resolve())
     # A small translation cache keeps the test usable alongside a compiler.
     device = Machine(get_board(board), chip.path, chip.efuse_path, extra_args=["-accel", "tcg,tb-size=32"])
     if args.noise:
@@ -125,6 +129,72 @@ def exercise(args, state):
         advance(200)
 
     version = json.loads((Path(__file__).resolve().parents[1]/'lib/ArkOS/library.json').read_text('utf8'))['version']
+    if args.installer:
+        expect(f'[ark] ArkOS {version}, desktop: ArkOS-Installer')
+        expect('[installer] menu')
+        if restart:
+            expect('[ui] splash')
+            expect('[installer] starting aurora')
+            expect('[ui] home')
+            shot('offline-reboot')
+            return
+        shot('installer')
+        tap(100,51)
+        expect('[installer] Wi-Fi')
+        shot('setup')
+        tap(40,220)
+        expect('[installer] menu')
+        tap(100,86)
+        expect('[ui] home')
+        expect('[installer] starting minimalaurora')
+        shot('minimal-aurora')
+        swipe(260,55)
+        expect('[ui] page 2')
+        def reopen():
+            tap(299,222)
+            expect('[ui] Settings')
+            tap(229,182)
+            expect('[installer] menu')
+            advance(50)
+        def send(text,reply):
+            cmd=(text+'\n').encode('ascii')
+            assert device.uart_write(cmd)==len(cmd)
+            until(lambda s: reply.encode() in serial,reply,15)
+            del serial[:serial.index(reply.encode())+len(reply)]
+        def install(key, corrupt=False):
+            data=(Path(__file__).resolve().parents[1]/'desktops'/(key+'.adesk')).read_bytes()
+            send('ARK:BEGIN','ARK:READY')
+            for i in range(0,len(data),64):
+                send('ARK:DATA:'+data[i:i+64].hex(),'ARK:ACK')
+            send('ARK:END:'+('0'*64 if corrupt else hashlib.sha256(data).hexdigest()),
+                 'ARK:ERROR' if corrupt else 'ARK:SAVED')
+        reopen()
+        if not args.smoke:
+            install('ember')
+            expect('[installer] starting ember')
+            shot('ember')
+            reopen()
+            install('terminal')
+            expect('[installer] starting terminal')
+            shot('terminal')
+            tap(130,76)
+            expect('[ui] Settings')
+            tap(225,182)
+            expect('[installer] menu')
+        install('aurora')
+        expect('[installer] starting aurora')
+        expect('[ui] home')
+        shot('aurora')
+        advance(100)
+        swipe(260,55)
+        expect('[ui] page 2')
+        swipe(55,260)
+        expect('[ui] page 1')
+        reopen()
+        install('ember',corrupt=True)
+        expect('[installer] menu')
+        shot('rejected')
+        return
     expect(f'[ark] ArkOS {version}, desktop: ' + ('Minimal' if args.minimal else 'MA' if args.ma else 'Aurora'))
     if args.minimal:
         advance(650)

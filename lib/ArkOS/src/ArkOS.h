@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 #include <IPAddress.h>
-#define ARKOS_VERSION "0.3.0"
+#define ARKOS_VERSION "0.4.0"
 #ifdef ARKOS_STICK
 #include <M5GFX.h>
 #define ARK_SCREEN_W 240

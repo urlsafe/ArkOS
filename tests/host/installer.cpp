@@ -1,0 +1,127 @@
+#include <ArkOS.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#ifdef ARKOS_STICK
+#include <M5Unified.h>
+#else
+#include <internal/Touch.h>
+void ArkTouch::begin() {}
+TouchEvent ArkTouch::poll(int16_t&,int16_t&) {return TouchEvent::None;}
+#endif
+#include <esp_http_client.h>
+#include <mbedtls/sha256.h>
+#include <fstream>
+#include "Store.h"
+using namespace Ark;
+using std::string;
+static string readFile(const string& path) {
+    std::ifstream in(path,std::ios::binary);
+    assert(in);
+    return {std::istreambuf_iterator<char>(in),{}};
+}
+static void tick(unsigned dt=110) { ms+=dt; os.loop(); }
+static void task() { assert(queuedTask); queuedTask(taskArg); tick(); }
+static void send(EventType kind,int16_t x=0,int16_t y=0) { assert(Desk::dispatch({kind,x,y})); }
+static bool run(const string& source) {
+    Desk::Profile p{};
+    if (!Desk::parse(source.data(),source.size(),p) || !Desk::startShell(source.data(),source.size())) return false;
+    for (int i=0;i<5;++i) { ms+=100; if (!Desk::frame(ms)) return false; }
+    return true;
+}
+int main(int argc,char** argv) {
+    if (argc>1) {
+        for (int i=1;i<argc;++i) {
+            if (!run(readFile(argv[i]))) { fprintf(stderr,"Failed: %s\n",argv[i]); return 1; }
+            printf("%s: %dx%d startup passed\n",argv[i],ARK_SCREEN_W,ARK_SCREEN_H);
+            Desk::stopShell();
+        }
+        return 0;
+    }
+    shopIndex=readFile(".pio/host/shop/catalog.json");
+    Desk::Catalog list{};
+    assert(Desk::catalog(shopIndex.data(),shopIndex.size(),list));
+    auto& d=os.display;
+    for (unsigned i=0; i<list.count; ++i) {
+        const auto& item=list.items[i];
+        auto file=readFile("desktops/"+string(item.id)+".adesk");
+        Desk::Profile p{};
+        assert(Desk::parse(file.data(),file.size(),p));
+        assert(Desk::matches(item,p,file.size(),item.sha));
+        assert(!Desk::matches(item,p,file.size(),"invalid"));
+        assert(!Desk::matches(item,p,file.size()-1,item.sha));
+        assert(run(file));
+        send(EventType::Minute); send(EventType::WeatherChanged);
+#ifdef ARKOS_STICK
+        send(EventType::Next); send(EventType::Previous);
+#else
+        send(EventType::SwipeLeft); send(EventType::SwipeRight);
+#endif
+        Desk::stopShell();
+    }
+    // A completely new desktop can run stateful code and timers without firmware changes.
+    const string head="-- ArkOS/2|bench|Bench|Guest\n";
+    const string counter=head+"local n=0 function draw() ark.text(1,1,n,0xffffff) end "
+        "function event(k) n=n+7 draw() ark.after(20) end function tick() n=n*2 draw() end";
+    assert(run(counter)); assert(d.at(1,1)=="0");
+    send(EventType::Select); assert(d.at(1,1)=="7");
+    assert(Desk::frame(ms+21) && d.at(1,1)=="14");
+    Desk::stopShell();
+    assert(!run("{\"format\":\"arkos/1\"}"));
+    assert(!run("-- ArkOS/2|../file|Name|Guest\nreturn"));
+    assert(!run(counter+string(1,'\0')) && !run(counter+string(16384,' ')));
+    Desk::Store store;
+    savedBlob="bad"; assert(!store.load());
+    for (const auto* code:{"invalid syntax +", "function draw() end", "while true do end", "local t={} while true do t[#t+1]={} end",
+            "function event() end function draw() ark.rect(-1,0,30,30,0) end", "function event() end function draw() for i=1,10 do ark.clear(0) end end",
+            "os.execute('false')", "require('io')", "debug.sethook()", "load('return 1')"}) {
+        string bad=head+code;
+        assert(!store.install(bad.data(),bad.size()) && savedBlob=="bad");
+    }
+    assert(run(head+"function draw() end function event() while true do end end"));
+    assert(!Desk::dispatch({EventType::Select,0,0}));
+    savedBlob.clear();
+#ifdef ARKOS_STICK
+    auto A=[] { M5.BtnA.click=true; tick(); };
+    auto B=[] { M5.BtnB.click=true; tick(); };
+    auto back=[] { M5.BtnA.hold=true; tick(); };
+    os.begin(desktop());
+    assert(d.at(10,7)=="ArkOS-Installer");
+    A(); assert(d.at()=="Wi-Fi"); A(); assert(d.at()=="SSID"); back(); back();
+    B(); A(); assert(d.at()=="MinimalAurora");
+    auto previous=savedBlob;
+    assert(previous==readFile("desktops/minimalaurora.adesk"));
+    B(); A(); assert(d.at()=="Settings"); back(); assert(d.at()=="MinimalAurora"); back();
+    Serial.input="ARK:BEGIN\nARK:DATA:gg\n"; tick(); assert(Serial.output=="ARK:ERROR");
+    Serial.input="ARK:BEGIN\n"; tick(); tick(10001); assert(savedBlob==previous);
+    assert(os.wifi.connect("example")); WiFi.link=WL_CONNECTED; tick(); task();
+    const auto file=readFile("desktops/aurora.adesk");
+    shopFile=expectedBody=file;
+    expectedDigest=list.find("aurora")->sha;
+    A(); task(); assert(lastRequest.find("supabase.co")!=string::npos);
+    task(); for (int i=0;i<4;++i) tick();
+    assert(d.at(36,10)=="Aurora" && savedBlob==file); back();
+    storageOffline=true;
+    B(); B(); A(); task(); assert(lastRequest.find("github.io")!=string::npos);
+    assert(d.at(10,7)=="Desktop shop");
+    for (unsigned i=0; i<list.count; i+=3) {
+        assert(d.at(14,27)==list.items[i].name);
+        for (unsigned j=0;j<3 && j+i<list.count;++j) B();
+        A();
+    }
+    assert(d.at(14,27)=="Aurora");
+    shopFile[0]='!'; A(); task(); assert(savedBlob==file); storageOffline=false;
+    httpStatus=500; A(); task(); assert(savedBlob==file && d.at(10,118)=="Download failed. Retry.");
+    httpStatus=200; shopIndex=string(4097,'a'); A(); task(); assert(savedBlob==file);
+    shopIndex="[]"; A(); task(); assert(savedBlob==file && d.at(10,118)=="Invalid catalog");
+    flashFull=true; B(); A(); assert(savedBlob==file && d.at(10,118)=="Cannot save to flash");
+    flashFull=false; assert(store.load() && string(Desk::active.id)=="aurora");
+    puts("PASS: Installer, Wi-Fi, HTTPS, mirror, pagination, USB and NVS failures");
+#else
+    assert(run(readFile("desktops/ember.adesk")));
+    send(EventType::Tap,38,65); ms+=2100; assert(Desk::frame(ms) && d.at(19,64)=="2 s");
+    send(EventType::SwipeRight); assert(d.at(19,64)=="0 s");
+    send(EventType::Tap,290,222); assert(!Desk::atHome()); send(EventType::Home); assert(Desk::atHome());
+#endif
+    Desk::stopShell();
+    printf("PASS: %dx%d Lua shells, custom events, timers, runtime limits and recovery\n",ARK_SCREEN_W,ARK_SCREEN_H);
+}

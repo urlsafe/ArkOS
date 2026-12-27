@@ -32,6 +32,7 @@ header{position:sticky;top:0;z-index:10;height:var(--bar);background:#000;border
 .brand span{color:#909090;font:500 16px system-ui;letter-spacing:-.025em}
 .git{color:#e5e5e5;font-weight:500}
 .git span{margin-left:3px;color:#aaa}
+.shortcut{color:#bbb}
 #search{margin-left:auto;gap:10px;border:1px solid #2b2b2b;border-radius:8px;padding:7px 11px;color:var(--muted);width:215px}
 #search:hover{border-color:#666;background:#0b0b0b;color:white}
 #search svg{width:16px;fill:none;stroke:currentColor;stroke-width:1.8}
@@ -62,6 +63,38 @@ h1,h2,h3{margin:0;font:600 2.16em/1.25 Poppins,system-ui;letter-spacing:-.04em;c
 .directories a+a{border-top:1px solid #1b1b1b}
 .directories a::after{content:'→';color:#777}
 .directories a:hover,.directories a:hover::after{color:white}
+
+/* Desktop shop and USB installation */
+.utility{max-width:720px;padding:clamp(42px,7vw,96px) 0}
+.utility h1{margin-top:16px;font-size:clamp(36px,6vw,56px);letter-spacing:-.055em}
+.utility h2{font-size:24px;margin:36px 0 12px}
+.utility p{margin:12px 0 18px;max-width:60ch;color:#b8b8b8}
+.utility small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.flash,#catalog,#transfer{border-top:1px solid var(--line);margin-top:36px}
+.flash{padding-top:24px}
+.flash select,.utility button,.utility input::file-selector-button{font:500 14px system-ui;color:white;background:var(--panel);border:1px solid #404040;border-radius:7px;padding:12px 16px;cursor:pointer}
+.flash select{display:block;margin:8px 0;width:100%;font-size:16px}
+.utility input{max-width:100%;font-size:14px}
+.utility input::file-selector-button{margin-right:12px}
+.utility .solid{background:white;color:black;border-color:white}
+.utility button:disabled{opacity:.45;cursor:default}
+.utility button:not(:disabled):hover{border-color:white;transform:translateY(-1px)}
+.consent,.install-actions,#catalog>div{display:flex;align-items:center;gap:16px}
+.consent{align-items:baseline;gap:10px;cursor:pointer}
+.consent input{margin:0;accent-color:white}
+.install-actions{margin:24px 0 16px;flex-wrap:wrap;font-size:14px}
+#catalog>div{justify-content:space-between;padding:22px 0;border-bottom:1px solid var(--line)}
+#catalog strong{font-size:19px;color:white;letter-spacing:-.03em;overflow-wrap:anywhere}
+#catalog button{white-space:nowrap}
+#catalog a{display:inline-block;font-size:13px;margin-top:5px;text-decoration:underline;text-underline-offset:3px}
+#catalog>div>div{flex:1;min-width:0}
+#catalog .preview{display:block;flex:none;width:clamp(104px,16vw,144px);margin:0}
+#catalog .preview img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+@media(max-width:540px){#catalog>div{display:grid;grid-template-columns:auto 1fr;gap:10px 14px}#catalog .preview{grid-row:span 2}#catalog button{grid-column:2;justify-self:start}}
+@media(max-width:360px){#catalog>div{display:flex;align-items:flex-start;flex-direction:column;gap:10px}#catalog .preview{width:100%}}
+#shop-state{margin-top:12px}
+#checksum{font-family:monospace}
+.utility [role=status]:empty{display:none}
 
 /* Reading */
 .reading .wrap{max-width:1280px;width:min(92%,1280px)}
@@ -112,7 +145,7 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
 @keyframes type{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
-  .pitch>*,.directories,.article,dialog[open],nav.open{animation:appear .55s var(--ease) backwards}
+  .pitch>*,.directories,.article,.utility,#catalog>div,dialog[open],nav.open{animation:appear .55s var(--ease) backwards}
   .pitch h1{animation-delay:60ms}
   .pitch p{animation-delay:120ms}
   .actions{animation-delay:180ms}
@@ -137,6 +170,9 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .directories{gap:7%}
 }
 @media(max-width:700px){
+  .git,.brand span{display:none}
+  .shortcut{font-size:13px}
+  .reading .shortcut{display:none}
   :root{--bar:62px}
   .wrap,.reading .wrap{width:calc(100% - 40px)}
   .brand{font-size:19px;gap:6px}
@@ -164,6 +200,8 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .headerlink{display:none}
 }
 @media(max-width:380px){
+  .brand img{display:none}
+  .brand{margin:0}
   .reading .brand span{display:none}
   .top{gap:9px}
   .actions a{gap:6px;padding:11px 10px;font-size:13px;line-height:20px}

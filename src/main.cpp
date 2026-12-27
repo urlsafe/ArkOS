@@ -1,5 +1,8 @@
 #include <ArkOS.h>
 #include "modules/StatusLog.h"
+#ifdef ARKOS_INSTALLER
+SET_LOOP_TASK_STACK_SIZE(24576)
+#endif
 
 static StatusLog statusLog;
 

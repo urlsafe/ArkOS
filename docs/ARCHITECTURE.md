@@ -1,6 +1,6 @@
 # Project structure and implementation
 
-ArkOS links a kernel, one desktop and optional modules into a single Arduino firmware image. The desktop owns the screens. The kernel owns the devices and service lifetimes, so leaving a screen can keep a Wi-Fi connection alive. All modules have the same hardware privileges. Only build code you trust.
+The default image links the ArkOS kernel, Installer, the Lua interpreter, shared apps and optional modules. The kernel owns devices and service lifetimes, so leaving a screen can keep a Wi-Fi connection alive. A downloaded [.adesk shell](INSTALLER.md) runs the desktop: it draws every Home pixel and defines navigation, state, timers and input handling. Native C++ modules have full hardware privileges. Only compile code you trust.
 
 ## Source tree
 
@@ -13,7 +13,9 @@ ArkOS links a kernel, one desktop and optional modules into a single Arduino fir
 | [lib/ArkOS/src](../lib/ArkOS/src) | `ArkOS.h`, `Kernel.cpp` and the five service implementations |
 | [internal](../lib/ArkOS/src/internal) | Board constants, XPT2046 transactions, filtering and gestures |
 | [lib/ArkApps/src](../lib/ArkApps/src) | Shared touch navigation, app views, controls, radio screens and ASCII layouts |
-| [src/desktops](../src/desktops) | `Aurora/`, `MA/` and `Minimal/` each supply `Ark::desktop()` |
+| [src/desktops](../src/desktops) | `Installer/` hosts packages. Standalone targets use `Aurora/`, `MA/` or `Minimal/` directly. |
+| [lib/ArkLua](../lib/ArkLua) | Lua 5.4.8 core with 32-bit numbers and no standard libraries |
+| [desktops](../desktops) | Portable Lua shells. Only MinimalAurora is embedded for recovery. |
 | [emulator](../emulator) | Tk window, isolated workers, native CYD model, QEMU bindings and Windows MA builds |
 | [tests/host](../tests/host) | Driver substitutes, assertions and deterministic C++ scenarios |
 | [tools](../tools) | Image merging, verification, source selection, asset generation, tests and website build |
@@ -25,9 +27,9 @@ PlatformIO writes generated objects and downloaded libraries to `.pio/`. The rel
 ## From reset to Home
 
 1. The ROM loads the bootloader. The bootloader reads the partition table and transfers control to the selected application. The [flash map](HARDWARE.md#flash-layout) differs by chip.
-2. Arduino calls `setup()`. It attaches `StatusLog` and calls `Ark::os.begin(Ark::desktop())`. The factory returns a reference to a static object. PlatformIO compiles only `main.cpp`, the modules directory and the selected desktop directory under `src/`.
+2. Arduino calls `setup()`. It attaches `StatusLog` and calls `Ark::os.begin(Ark::desktop())`. The selected factory returns a static object. Installer links native app views from `SystemApps.cpp` or `MA/Stick.cpp`. The native Aurora desktop and its assets are excluded.
 3. [Kernel.cpp](../lib/ArkOS/src/Kernel.cpp) sets up M5Unified on Stick, including the Plus2 power latch. Touch builds initialize LEDC, TFT_eSPI, landscape color order, XPT2046 and BOOT. The kernel opens serial at 115200, initializes the clock and sets brightness to 255.
-4. The kernel calls each registered module's `begin()` in registration order, then the desktop's `begin()`. MA shows Home immediately. Aurora draws a splash, advances its progress from `tick()` and accepts a skip gesture.
+4. The kernel calls each registered module's `begin()` in registration order, then the desktop's `begin()`. [Installer](../src/desktops/Installer/Installer.cpp) checks the saved header and shows its menu. After 1.6 seconds [Shell.cpp](../src/desktops/Installer/Shell.cpp) creates a fresh Lua state, registers `ark`, loads source in text mode and calls `draw()`. The shell receives events and one-shot timers until it opens a native view or exits.
 5. Arduino repeatedly calls `loop()`, which delegates to `Ark::os.loop()`. No desktop owns an infinite loop.
 
 ## One loop iteration
@@ -44,6 +46,8 @@ At each event, the kernel calls `onEvent()` on every attached module, then on th
 The delay yields to FreeRTOS. The actual period includes rendering and driver work. Use elapsed time in `tick()` for deadlines. A long synchronous redraw delays the next touch sample and the next audio buffer submission.
 
 ## Input and navigation
+
+In Installer, Lua `event(kind,x,y)` decides what to do with a gesture. `ark.open()` requests a transition after the callback. System apps take over input and drawing, including password entry. When the app returns Home, the runtime calls `draw()` in the existing Lua state. Entering Installer destroys that state. Parsing, code execution and drawing are bounded; see [runtime limits](INSTALLER.md#runtime-limits).
 
 [Touch.cpp](../lib/ArkOS/src/internal/Touch.cpp) checks PENIRQ, reads pressure, collects five coordinate pairs, sorts each axis and averages the middle three. It powers down the ADC and rechecks PENIRQ before accepting a position. A release during sampling discards that burst. The calibrated axes are mapped to landscape pixels and clamped.
 
@@ -65,6 +69,7 @@ Generated font and wallpaper headers are checked in. Regenerate them with [gen_f
 
 | Service | Background work | Loop-side result |
 |---|---|---|
+| [Installer](../src/desktops/Installer/Store.cpp) | A 12,288-byte task fetches a bounded catalog or desktop. An atomic completion flag transfers ownership. | Checks metadata and hash, runs the first Lua frame, then saves the source as one NVS blob. |
 | [Wi-Fi](../lib/ArkOS/src/Wifi.cpp) | Arduino station stack; ESP-IDF ICMP callback publishes an atomic completion | Polls association every 100 ms and dispatches `WifiChanged` or `PingFinished` |
 | [Weather](../lib/ArkOS/src/Weather.cpp) | A single 12,288-byte FreeRTOS task runs HTTPS and parses bounded JSON | Consumes a completed result only for the current connection generation, updates the UTC offset and signals `WeatherChanged` |
 | [Clock](../lib/ArkOS/src/Clock.cpp) | SNTP sets system time after association | Uses system time or build time plus uptime; formatting applies the offset |

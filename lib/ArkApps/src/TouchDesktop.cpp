@@ -1,6 +1,9 @@
 #ifndef ARKOS_STICK
 #include "TouchDesktop.h"
 #include "Controls.h"
+#ifdef ARKOS_INSTALLER
+namespace Desk { void openInstaller(); }
+#endif
 
 using namespace Ark;
 namespace Apps {
@@ -48,7 +51,14 @@ void TouchDesktop::drawSettings(int changed) {
         label(names[int(Screen::Wifi)+i],x+24,y+16,White,Card,ML_DATUM);
         label(status[i],x+24,y+37,Muted,Card,ML_DATUM);
     }
-    if (changed < 0) button(8,165,304,37,"About ArkOS   >");
+    if (changed < 0) {
+#ifdef ARKOS_INSTALLER
+        button(8,165,152,37,"About ArkOS");
+        button(160,165,152,37,"Desktops   >",true);
+#else
+        button(8,165,304,37,"About ArkOS   >");
+#endif
+    }
 }
 
 void TouchDesktop::meter() {
@@ -167,7 +177,12 @@ void TouchDesktop::tap(int x, int y) {
             show(apps[_group][(y-43)/75]);
         }
     } else if (_screen==Screen::Settings && y >= 42) {
-        if (y >= 165) show(Screen::About);
+        if (y >= 165) {
+#ifdef ARKOS_INSTALLER
+            if (x>=160) { Desk::openInstaller(); return; }
+#endif
+            show(Screen::About);
+        }
         else show(Screen(int(Screen::Wifi) + (x>=160) + (y>=102 ? 2:0)));
     } else if (y >= 148 && y < 192 && x>=12 && x<308) {
         if (_screen==Screen::Speaker) {

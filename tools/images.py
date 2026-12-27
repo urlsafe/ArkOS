@@ -13,7 +13,7 @@ DIST = ROOT / "dist"
 
 def target(config, env):
     section = 'env:' + env
-    flags = config.get(section, 'build_flags')
+    flags = ' '.join(config.get(section, 'build_flags')).split()
     chip = 'esp32s3' if config.get(section, 'board') == 'esp32-s3-devkitc-1' else 'esp32'
     panel = 'st7789' if '-DARKOS_PANEL_ST7789=1' in flags else 'ili9341'
     board = 'e32r28t-' if '-DARKOS_E32R28T=1' in flags else ''
@@ -40,7 +40,7 @@ def main():
     if args.all:
         args.environments = config.envs()
     if not args.environments:
-        args.environments = ['cyd_ili9341', 'cyd_st7789']
+        args.environments = ['arkos', 'arkos_st7789']
     packages = Path(config.get("platformio", "packages_dir"))
     esptool = packages / "tool-esptoolpy" / "esptool.py"
     app0 = packages / "framework-arduinoespressif32" / "tools" / "partitions" / "boot_app0.bin"

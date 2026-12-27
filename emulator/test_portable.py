@@ -81,7 +81,7 @@ def right_click(window, canvas, x, y):
 def exercise(folder):
     exe = folder/'CYD-Studio/CYD-Studio.exe'
     images = list((exe.parent/'firmware').glob('*.bin'))
-    assert len(images) == 9
+    assert len(images) == 13
     for image in images:
         assert image.read_bytes() == (ROOT/'dist'/image.name).read_bytes()
     state = folder/'test state'
@@ -128,4 +128,4 @@ if __name__ == '__main__':
         with zipfile.ZipFile(ROOT/'dist/CYD-Studio-win64.zip') as archive:
             archive.extractall(tmp)
         exercise(Path(tmp))
-    print('PASS: extracted portable ZIP, 9 images, cold boot, right click, Settings and clean exit')
+    print('PASS: extracted portable ZIP, 13 images, cold boot, right click, Settings and clean exit')

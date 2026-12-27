@@ -22,4 +22,5 @@ struct M5GFX {
         pixels+=w*h;
     }
     void fillRoundRect(int x,int y,int w,int h,int,int c) {fillRect(x,y,w,h,c);}
+    void fillCircle(int,int,int,int) {} void drawLine(int,int,int,int,int) {}
 };

@@ -10,8 +10,12 @@ def screen(folder, name, ma):
         assert png.size==(640,480)
         image = png.convert('RGB')
     # The screenshots are 2x. Mask only the RTC and date in each desktop.
+    if name in ('installer','setup','rejected'):
+        return image
     image.paste(0, (440,420,562,472))
-    if name != 'settings':
+    if name == 'offline-reboot':
+        image.paste(0, (440,54,630,144))
+    elif name != 'settings':
         if ma:
             image.paste(0, (436,90,640,166))
             image.paste(0, (20,200,340,250))
@@ -26,6 +30,12 @@ def main():
     args = parser.parse_args()
     for env, (_, opts) in profiles():
         if '--smoke' not in opts:
+            continue
+        if '--installer' in opts:
+            for name in ('installer','setup','rejected','offline-reboot'):
+                diff = ImageChops.difference(screen(args.out/'arkos',name,False),screen(args.out/env,name,False))
+                assert not diff.getbbox(), (env,name,diff.getbbox())
+            print(f'{env}: Installer, Wi-Fi, rejected update and offline boot match arkos')
             continue
         ma = '--ma' in opts
         reference = 'ma' if ma else 'cyd_ili9341'

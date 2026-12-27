@@ -1,0 +1,50 @@
+-- ArkOS/2|terminal|Terminal|ArkOS
+-- A two-bank command palette. Selecting 'stats' toggles a local diagnostics page.
+local a=ark
+local green,black,dim=0x81ff98,0x03110d,0x3c9871
+local commands={'settings','wifi','bluetooth','stats','apps','speaker','mic','weather'}
+local cursor,stats=0,false
+local top,step=a.stick and 30 or 58,a.stick and 20 or 32
+local function status()
+  a.rect(0,0,a.w,top-1,black)
+  a.text(8,7,'ark@terminal:~$',green,a.stick and 1 or 2)
+  a.text(a.w-45,8,a.info('time'),green)
+  if not a.stick then a.text(8,35,'heap: '..(a.info('heap')//1024)..' KiB',dim) end
+end
+function draw()
+  a.clear(black) status()
+  if stats then
+    a.text(9,top,'Uptime: '..a.info('uptime')..' s',green)
+    a.text(9,top+19,'Free heap: '..a.info('heap')..' B',green)
+    a.text(9,top+38,a.info('wifi') and 'Wi-Fi: online' or 'Wi-Fi: offline',green)
+    a.text(9,a.h-18,'< return',dim) a.after(1000)
+    return
+  end
+  local first=cursor//4*4
+  for i=0,3 do
+    local y=top+i*step
+    local selected=cursor==first+i
+    if selected then a.rect(6,y,a.w-12,step-2,green) end
+    a.text(12,y+step//2-4,'> '..commands[first+i+1],selected and black or green)
+  end
+  a.text(8,a.h-17,a.stick and 'B: move    A: run' or '< swipe or tap for more commands >',dim)
+  a.text(a.w-34,a.h-17,(first//4+1)..'/2',green)
+end
+function tick() if stats then draw() end end
+local function execute()
+  local cmd=commands[cursor+1]
+  if cmd=='stats' then stats=true draw() else a.open(cmd) end
+end
+function event(kind,x,y)
+  if stats then
+    if kind=='tap' or kind=='select' or kind=='home' then stats=false a.after(0) draw() end
+  elseif kind=='tap' and y>=top and y<top+4*step then
+    cursor=cursor//4*4+(y-top)//step execute()
+  elseif kind=='left' or kind=='right' or (kind=='tap' and y>=top+4*step) then
+    cursor=(cursor+4)%8 draw()
+  elseif kind=='next' or kind=='previous' then
+    cursor=(cursor+(kind=='next' and 1 or -1))%8 draw()
+  elseif kind=='select' then execute()
+  elseif kind=='minute' then status()
+  elseif kind=='home' then a.open('installer') end
+end

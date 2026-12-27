@@ -2,7 +2,7 @@
 #include <cassert>
 #include <map>
 #include <string>
-constexpr int TFT_BLACK=0, MC_DATUM=1, ML_DATUM=2;
+constexpr int TFT_BLACK=0, MC_DATUM=1, ML_DATUM=2, TL_DATUM=3;
 struct TFT_eSPI {
     bool fontLoaded=false;
     std::map<std::pair<int,int>,std::string> labels;
@@ -10,6 +10,7 @@ struct TFT_eSPI {
     void setSwapBytes(bool) {} void setTextWrap(bool) {} void fillScreen(int) {}
     void unloadFont() {fontLoaded=false;}
     void setTextDatum(int) {} void setTextColor(int,int) {}
+    void setTextSize(int) {} void setTextColor(int) {}
     int textWidth(const char* s,int) {return int(strlen(s))*8;}
     void drawString(const char* s,int x,int y,int) { labels[{x,y}]=s; }
     std::string at(int x,int y) {return labels.at({x,y});}

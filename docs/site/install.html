@@ -1,0 +1,27 @@
+<main class="wrap utility" id="guide">
+  <div class="status">v{version} · Early alpha</div>
+  <h1>Install ArkOS</h1>
+  <p>Connect your board with a USB data cable. Close serial monitors, then choose your exact board and display.</p>
+  <section class="flash">
+    <label for="board">Board</label>
+    <select id="board"><option value="">Choose a board…</option>{boards}</select>
+    <p id="advice">Check the <a href="hardware.html">wiring guide</a> before flashing. USB cannot identify your screen or flash layout.</p>
+    <div id="chosen" hidden>
+      <label class="consent"><input type="checkbox" id="confirm"> I backed up my board. Flashing replaces the firmware and can erase settings.</label>
+      <div class="install-actions">
+        <esp-web-install-button id="flasher">
+          <button type="button" class="solid" slot="activate" disabled>Connect &amp; flash</button>
+          <span slot="unsupported">For USB installation, use Chrome or Edge on a computer.</span>
+          <span slot="not-allowed">USB installation requires HTTPS.</span>
+        </esp-web-install-button>
+        <a id="binary" download>Download .bin</a>
+      </div>
+      <small id="checksum"></small>
+    </div>
+    <p role="status" id="flash-state"></p>
+  </section>
+  <h2>After flashing</h2>
+  <p>Choose Aurora to connect to Wi-Fi and download it, or start MinimalAurora offline. To send a local .adesk file, close the flashing dialog and open the <a href="shop.html#transfer">desktop shop</a>.</p>
+  <p><a href="packages.html">Installer guide</a> · <a href="overview.html">Getting started</a></p>
+</main>
+<script src="install.js" type="module"></script>

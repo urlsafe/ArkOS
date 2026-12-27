@@ -97,7 +97,7 @@ def runtime(out):
 def portable(core):
     out = DIST/'CYD-Studio'
     internal = out/'_internal'
-    images = [DIST/f'ArkOS-{desktop}-{panel}.bin' for desktop in ('Aurora','Aurora-e32r28t','MA','MA-e32r28t')
+    images = [DIST/f'ArkOS-{desktop}-{panel}.bin' for desktop in ('Aurora','Aurora-e32r28t','MA','MA-e32r28t','Installer','Installer-e32r28t')
               for panel in ('ili9341','st7789')] + [DIST/'ArkOS-Minimal-ili9341.bin']
     version = json.loads((HERE.parent/'lib/ArkOS/library.json').read_text('utf-8'))['version']
     for image in images:

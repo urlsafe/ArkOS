@@ -1,4 +1,6 @@
-# Create a desktop
+# Create a native desktop
+
+To write a portable Lua shell for ArkOS-Installer, start with the [.adesk guide](INSTALLER.md). This tutorial covers custom C++ behavior in a dedicated firmware build.
 
 Build a small dashboard called Counter. It displays the time and counts taps or A presses. BOOT or a long A press resets the count. The same source works on touch boards and M5Stick. You can then reuse the bundled apps or attach an independent module.
 
@@ -104,7 +106,7 @@ The CYD outputs are `dist/ArkOS-Counter-ili9341.bin` and `dist/ArkOS-Counter-ili
 
 ## 4. Verify behavior
 
-1. Load the full CYD image in Studio. Look for `[ark] ArkOS 0.3.0, desktop: Counter` in UART. Expect `Count: 0` and a time. The bundled MA preview is fixed to MA; use a physical Plus2 for the custom Stick firmware.
+1. Load the full CYD image in Studio. Look for `[ark] ArkOS 0.4.0, desktop: Counter` in UART. Expect `Count: 0` and a time. The bundled MA preview is fixed to MA; use a physical Plus2 for the custom Stick firmware.
 2. Tap twice. The number should become 2. Drag horizontally: this example ignores swipes, so the number should stay at 2.
 3. Press BOOT, or hold A on Stick. The count returns to zero. The title should remain stable during updates. Check the next minute change.
 4. After [checking the hardware](HARDWARE.md), upload with `python -m platformio run -e counter_cyd -t upload --upload-port COM5`. Substitute the actual environment and port. Open `python -m platformio device monitor -b 115200 -p COM5`.

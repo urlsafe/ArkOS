@@ -25,6 +25,13 @@ def profiles():
                 options.append('--typing' if env in ('cyd_ili9341', 'ma') else '--smoke')
                 yield env, (name, options)
     yield 'minimal', ('ArkOS-Minimal-ili9341', ['--minimal'])
+    for suffix in ('ili9341','st7789','e32r28t-ili9341','e32r28t-st7789'):
+        env = 'arkos' if suffix=='ili9341' else 'arkos_'+suffix.replace('-','_')
+        opts=['--installer']
+        if env!='arkos': opts.append('--smoke')
+        if suffix.startswith('e32r28t'): opts.append('--e32r28t')
+        if suffix.endswith('st7789'): opts.append('--st7789')
+        yield env, ('ArkOS-Installer-'+suffix,opts)
 
 
 def main():

@@ -1,0 +1,19 @@
+<main class="wrap utility" id="guide">
+  <div class="status">ArkOS · .adesk</div>
+  <h1>Desktop shop</h1>
+  <p>Each .adesk is a Lua program that draws your desktop and handles input. Install one on your board over Wi-Fi or download its source here.</p>
+  <div id="catalog" data-url="{public}" aria-live="polite">Loading desktops…</div>
+  <small role="status" id="shop-state"></small>
+  <section id="transfer">
+    <h2>Send a desktop over USB</h2>
+    <p><a href="install.html">Install ArkOS</a> first. Stay in the Installer menu and close other serial connections. Choose a trusted .adesk file up to 16 KiB. Its code will run on your board and replace your saved desktop.</p>
+    <div class="install-actions">
+      <input id="local" type="file" accept=".adesk" aria-label="Local .adesk file">
+      <button type="button" class="solid" id="send" disabled>Connect &amp; send</button>
+    </div>
+    <p id="transfer-state" role="status"></p>
+  </section>
+  <h2>Share your own desktop</h2>
+  <p><a href="packages.html#create-a-shell">Write a shell in Lua</a>, test it over USB and <a href="packages.html#publish-a-desktop">submit it for review</a>.</p>
+</main>
+<script src="shop.js" type="module"></script>

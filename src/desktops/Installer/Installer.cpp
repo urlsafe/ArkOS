@@ -1,0 +1,274 @@
+#include <ArkOS.h>
+#include <Recovery.h>
+#include "Store.h"
+#ifndef ARKOS_STICK
+#include <Controls.h>
+#include <Radios.h>
+#endif
+
+namespace Desk {
+using Ark::Event;
+using Ark::EventType;
+using Ark::os;
+
+namespace {
+enum class Mode { Menu, Wifi, Wait, Fetch, Shop, Desktop };
+constexpr uint16_t white=0xffff, dim=0x9cf3, surface=0x18e3;
+#ifdef ARKOS_STICK
+constexpr int top=22, step=18;
+#else
+constexpr int top=35, step=35;
+#endif
+
+void line(const char* text, int x, int y, uint16_t ink=white, uint16_t bg=0) {
+#ifdef ARKOS_STICK
+    os.display.setTextColor(ink);
+    os.display.setTextSize(1);
+    os.display.drawString(text,x,y-4);
+#else
+    ::Apps::label(text,x,y,ink,bg,ML_DATUM);
+#endif
+}
+
+int digit(char c) {
+    if (c>='0' && c<='9') return c-'0';
+    return c>='a' && c<='f' ? c-'a'+10 : -1;
+}
+
+class Installer final : public Ark::Desktop {
+    Store store;
+    Mode mode=Mode::Menu;
+    bool installed=false, autoStart=false, pending=false, receiving=false;
+    int focus=0, first=0, pressed=-1;
+    uint32_t since=0;
+    char request[25]{}, command[150]{};
+    size_t used=0;
+#ifndef ARKOS_STICK
+    Radios wifi;
+#endif
+
+    int pageItems() const { return min(3,int(store.list.count)-first); }
+    int count() const {
+        if (mode!=Mode::Shop) return installed?5:4;
+        return pageItems()+1+(store.list.count>3?1:0);
+    }
+    void draw(const char* status=nullptr) {
+        const bool shop=mode==Mode::Shop;
+        auto& d=os.display;
+        d.fillScreen(0);
+        line(shop?"Desktop shop":"ArkOS-Installer",10,top/2);
+        line(os.wifi.connected()?"Wi-Fi on":"Offline",ARK_SCREEN_W-73,top/2,dim);
+        const char* const rows[]={"Aurora","MinimalAurora","Desktop shop...","Wi-Fi setup","Resume"};
+        for (int i=0; i<count(); ++i) {
+            const int y=top+i*step, mid=y+step/2;
+            const bool selected=i==focus;
+            const uint16_t bg=selected?white:surface, fg=selected?0:white;
+            d.fillRoundRect(6,y,ARK_SCREEN_W-12,step-2,4,bg);
+            const char* text=rows[i];
+            const char* extra=i==0?"Online":i==1?"Offline":i==4?active.name:">";
+            if (shop) {
+                if (i==count()-1) { text="< Back"; extra=""; }
+                else if (i==pageItems()) { text="Next page"; extra=">"; }
+                else {
+                    const auto& item=store.list.items[first+i];
+                    text=item.name;
+                    extra=item.author;
+                }
+            }
+            line(text,14,mid,fg,bg);
+            char shortText[17];
+            snprintf(shortText,sizeof shortText,"%.16s",extra);
+            line(shortText,ARK_SCREEN_W/2+8,mid,selected?0:dim,bg);
+        }
+        if (!status) {
+#ifdef ARKOS_STICK
+            status="B: move   A: open   USB ready";
+#else
+            status=shop?"Choose a desktop to install":"Select a desktop or send .adesk via USB";
+#endif
+        }
+        line(status,10,ARK_SCREEN_H-13,dim);
+    }
+    void menu(const char* status=nullptr) {
+        stopShell();
+        mode=Mode::Menu; focus=0; pressed=-1; autoStart=pending=receiving=false;
+        request[0]=0; used=0;
+        draw(status);
+        Serial.println("[installer] menu");
+    }
+    void launch(bool running=false) {
+        if (!running && (!store.load() || !startShell(store.buffer,store.size))) {
+            menu("Shell failed. Choose another"); return;
+        }
+        mode=Mode::Desktop; autoStart=receiving=false;
+        Serial.printf("[installer] starting %s\n",active.id);
+    }
+    void save(const char* data, size_t size, const char* hash=nullptr) {
+        if (!store.install(data,size,hash)) {
+            if (hash) Serial.println("ARK:ERROR");
+            menu(store.error);
+            return;
+        }
+        if (hash) Serial.println("ARK:SAVED");
+        installed=true;
+        launch(true);
+    }
+    void connect() {
+        mode=Mode::Wifi;
+#ifdef ARKOS_STICK
+        openApp(2);
+#else
+        os.display.fillScreen(0);
+        line("< Installer",10,221);
+        wifi.open(true);
+#endif
+        Serial.println("[installer] Wi-Fi");
+    }
+    void closeWifi() {
+#ifndef ARKOS_STICK
+        wifi.close();
+#endif
+        if (pending && os.wifi.connected()) wait();
+        else menu();
+    }
+    void wait() {
+        mode=Mode::Wait; since=millis();
+        draw("Preparing HTTPS... Home to cancel");
+    }
+    void fetch(const Item* item) {
+        if (!store.start(item)) { menu("Not enough memory"); return; }
+        mode=Mode::Fetch;
+        draw(item?"Downloading desktop...":"Loading catalog...");
+    }
+    void finish() {
+        if (store.error) { menu(store.error); return; }
+        if (store.item) { save(store.buffer,store.size); return; }
+        if (request[0]) {
+            const Item* item=store.list.find(request);
+            if (item) fetch(item);
+            else menu("Desktop unavailable");
+            return;
+        }
+        mode=Mode::Shop; first=focus=0;
+        draw();
+    }
+    void choose(int index) {
+        if (mode==Mode::Shop) {
+            if (index==count()-1) { menu(); return; }
+            if (index==pageItems()) {
+                first+=3;
+                if (first>=int(store.list.count)) first=0;
+                focus=0; draw(); return;
+            }
+            fetch(&store.list.items[first+index]);
+        } else if (index==4 && installed) launch();
+        else if (index==1) {
+            store.item=nullptr;
+            save(recovery,sizeof recovery-1);
+        } else if (index==3) connect();
+        else {
+            pending=true;
+            strcpy(request,index==0?"aurora":"");
+            if (!os.wifi.connected()) connect();
+            else wait();
+        }
+    }
+    // USB transfers are accepted only in Installer. One acknowledgment per 64 bytes.
+    void packet() {
+        if (!strcmp(command,"ARK:BEGIN")) {
+            receiving=true; autoStart=false; store.size=0; store.item=nullptr; since=millis();
+            Serial.println("ARK:READY"); return;
+        }
+        if (!receiving) return;
+        if (!strncmp(command,"ARK:DATA:",9)) {
+            const size_t len=strlen(command+9);
+            if (len && len<=128 && !(len%2) && store.size+len/2<=MaxFile) {
+                for (size_t i=9; i<9+len; i+=2) {
+                    const int a=digit(command[i]), b=digit(command[i+1]);
+                    if (a<0 || b<0) { receiving=false; Serial.println("ARK:ERROR"); return; }
+                    store.buffer[store.size++]=char(a*16+b);
+                }
+                since=millis(); Serial.println("ARK:ACK"); return;
+            }
+        } else if (!strncmp(command,"ARK:END:",8) && strlen(command+8)==64) {
+            receiving=false;
+            save(store.buffer,store.size,command+8); return;
+        }
+        receiving=false; Serial.println("ARK:ERROR");
+    }
+    void usb() {
+        for (int i=0;i<160 && Serial.available();++i) {
+            const int c=Serial.read();
+            if (c<0) break;
+            if (c=='\n') {
+                command[used]=0; used=0; packet();
+                if (mode!=Mode::Menu) break;
+            } else if (c!='\r') {
+                if (used+1>=sizeof command || !c) { used=0; receiving=false; }
+                else command[used++]=char(c);
+            }
+        }
+    }
+public:
+    const char* name() const override { return "ArkOS-Installer"; }
+    void begin() override {
+        installed=store.load();
+        menu(installed?"Starting... tap or press B to stay":nullptr);
+        autoStart=installed;
+        since=millis();
+    }
+    void reopen() {
+        os.audio.monitor(false);
+        menu();
+    }
+    void tick(uint32_t now) override {
+        if (mode==Mode::Desktop) { if (!frame(now)) menu("Shell stopped. Check serial"); return; }
+        if (mode==Mode::Menu) {
+            if (receiving && now-since>=10000) { menu("USB timed out"); return; }
+            usb();
+            if (autoStart && now-since>=1600) launch();
+        } else if (mode==Mode::Wait) {
+            if (!os.wifi.connected()) menu("Connection lost");
+            else if (os.clock.synced() && os.weather.state()!=Ark::WeatherState::Loading) fetch(nullptr);
+            else if (now-since>40000) menu("Check Wi-Fi and NTP");
+        } else if (mode==Mode::Fetch && store.done.load()) finish();
+    }
+    void onEvent(const Event& e) override {
+        const auto t=e.type;
+        if (mode==Mode::Desktop) { if (!dispatch(e)) menu("Shell stopped. Check serial"); return; }
+        if (mode==Mode::Fetch || receiving) return;
+        if (mode==Mode::Wifi) {
+            if (t==EventType::WifiChanged && os.wifi.connected()) { closeWifi(); return; }
+#ifdef ARKOS_STICK
+            if (t==EventType::Home && atWifi()) closeWifi();
+            else systemApps().onEvent(e);
+#else
+            if (t==EventType::Home || (t==EventType::Tap && (e.y>=204 || (e.x>=276 && e.y<39)))) closeWifi();
+            else if (t==EventType::Down) wifi.press(e.x,e.y);
+            else if (t==EventType::Tap) { wifi.unpress(); wifi.tap(e.x,e.y); }
+            else if (t==EventType::WifiChanged || t==EventType::PingFinished) wifi.refresh(t);
+            else if (t==EventType::Cancel || t==EventType::SwipeLeft || t==EventType::SwipeRight) wifi.unpress();
+#endif
+            return;
+        }
+        if (t==EventType::Home) { menu(); return; }
+        if (mode==Mode::Wait) return;
+        if (t==EventType::WifiChanged) { draw(); return; }
+        if (autoStart && t==EventType::Down) { autoStart=false; pressed=-1; return; }
+        if (t==EventType::Next || t==EventType::Previous || t==EventType::Select) autoStart=false;
+        if (t==EventType::Next || t==EventType::Previous) {
+            focus=(focus+count()+(t==EventType::Next?1:-1))%count(); draw();
+        } else if (t==EventType::Select) choose(focus);
+        else if (t==EventType::Down) pressed=e.y>=top?(e.y-top)/step:-1;
+        else if (t==EventType::Tap) {
+            int index=pressed; pressed=-1;
+            if (index>=0 && index<count() && e.y>=top && (e.y-top)/step==index) choose(index);
+            else draw();
+        } else if (t==EventType::Cancel || t==EventType::SwipeLeft || t==EventType::SwipeRight) pressed=-1;
+    }
+};
+Installer host;
+} // namespace
+void openInstaller() { host.reopen(); }
+} // namespace Desk
+Ark::Desktop& Ark::desktop() { return Desk::host; }

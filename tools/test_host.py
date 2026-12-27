@@ -4,6 +4,7 @@ import hashlib
 import os
 import subprocess
 import sys
+import desks
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT/'.pio/host'
@@ -41,6 +42,22 @@ def main():
         run(*cpp,FAKES/(name+'.cpp'),*objects,'-o',target)
         run(target,*(sys.argv[1:] if name=='services' else []))
     apps=ROOT/'lib/ArkApps/src'
+    desks.build(OUT/'shop')
+    data=(OUT/'shop/minimalaurora.adesk').read_bytes()
+    (OUT/'Recovery.h').write_text('static const char recovery[] = {'+','.join(map(str,data))+',0};\n')
+    installer=ROOT/'src/desktops/Installer'
+    lua=ROOT/'lib/ArkLua/src'
+    runtime=[]
+    for source in lua.glob('*.c'):
+        obj=OUT/(source.stem+'.o')
+        run('gcc','-c',source,'-o',obj)
+        runtime.append(obj)
+    for stick in [True,False]:
+        target=OUT/(('installer-stick' if stick else 'installer-touch')+suffix)
+        platform=['-DARKOS_STICK','-DARKOS_PLUS2',ROOT/'src/desktops/MA/Stick.cpp',*LIB.glob('*.cpp'),OUT/'cJSON.o'] if stick else [*apps.glob('*.cpp'),*objects]
+        run(*cpp,'-DARKOS_INSTALLER','-I'+str(lua),'-I'+str(apps),'-I'+str(installer),
+            FAKES/'installer.cpp',*installer.glob('*.cpp'),*platform,*runtime,'-o',target)
+        run(target)
     target=OUT/('apps'+suffix)
     run(*cpp,'-I'+str(apps),FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',
         *apps.glob('*.cpp'),*objects,'-o',target)

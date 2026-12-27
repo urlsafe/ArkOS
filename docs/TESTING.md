@@ -15,7 +15,9 @@ python tools/release.py
 
 `tools/images.py` runs PlatformIO, merges the boot components and compares each written range with its input. Use `-j 1` and run large jobs sequentially on low-memory PCs. After changing a build flag allow PlatformIO to clean affected outputs. The optional `--keep-build` suppresses automatic cleaning while iterating on source code.
 
-`tools/release.py` checks the image headers, checksums, partition bounds, binary contents and expected ELF symbols. Pass environment names for a partial check, e.g. `python tools/release.py ma sticks3`. With no arguments it verifies the complete set and produces `dist/ArkOS-0.3.0.zip` and `dist/SHA256SUMS.txt`. Rebuild after code or configuration changes; a matching version string alone cannot establish freshness.
+`tools/release.py` checks the image headers, checksums, partition bounds, binary contents and expected ELF symbols. Pass environment names for a partial check, e.g. `python tools/release.py arkos arkos_sticks3`. With no arguments it verifies the complete set and produces `dist/ArkOS-0.4.0.zip` and `dist/SHA256SUMS.txt`. Rebuild after code or configuration changes; a matching version string alone cannot establish freshness.
+
+Installer host tests exercise the real package parser, HTTP response handler and selection logic with simulated NVS, a digest fixture, button input and HTTP responses. They cover broken files, offline recovery, shop pagination, mirror fallback, failed writes and the USB timeout. Confirm the public shop separately by comparing its catalog and all packages to `python tools/desks.py` output in `.pio/desktops/`.
 
 ## Virtual boards
 
@@ -33,7 +35,7 @@ python emulator/test_studio.py --out .pio/screenshots/gui
 
 - `test_device.py` compares the C/Python structures, fills the input queue, crosses the mouse timer wrap and checks that rejected images cannot overwrite saved virtual flash.
 - `test_preview.py` switches among the MA profiles, uses both Stick buttons and a hold, opens the keyboard, simulates a Wi-Fi connection on S3 and returns to the classic selector. It must create no virtual flash.
-- `test_boards.py` launches nine classic ESP32 images in separate QEMU processes. It runs the full keyboard scenario on ILI9341 Aurora and MA, checks the other six panel variants with swipes and Settings, and verifies brightness on Minimal. To isolate a failure pass one or more environment names.
+- `test_boards.py` launches 13 classic ESP32 images in separate QEMU processes. It runs the full keyboard scenario on ILI9341 Aurora and MA, checks six variants with swipes and Settings, and verifies brightness on Minimal. The four Installer scenarios test Wi-Fi navigation, offline setup, the real SHA-256 check over UART, a rejected update and a fresh QEMU process using the same flash. To isolate the default Installer run `python tools/test_boards.py arkos`.
 - `test_panels.py` compares Home, page two, the return swipe and Settings across matching desktops. It masks time and date. Run the full board matrix first.
 - `test_studio.py` drives the Tk GUI, verifies pixel transfer and touch timing, cancels a dragged key, saves a PNG, tests BOOT and reset, and loads the standalone Minimal application.
 
@@ -59,7 +61,7 @@ python emulator/test_portable.py
 python tools/verify_archives.py
 ```
 
-The portable test extracts `dist/CYD-Studio-win64.zip` in a temporary directory, verifies nine bundled firmware files, boots the actual EXE using isolated flash, compares the LCD with the reference image, clicks the gear and checks Settings and clean exit. Keep the GUI visible and the mouse free. The test briefly moves the cursor to the gear and restores its original position.
+The portable test extracts `dist/CYD-Studio-win64.zip` in a temporary directory, verifies 13 bundled firmware files, boots the actual EXE using isolated flash, compares the LCD with the reference image, clicks the gear and checks Settings and clean exit. Keep the GUI visible and the mouse free. The test briefly moves the cursor to the gear and restores its original position.
 
 The last command checks both ZIPs for damaged entries, compares their sources and firmware against the working tree and writes `dist/ARCHIVES-SHA256.txt`. Run it after packaging both archives from the same revision. The firmware build uses [sdk_paths.py](../tools/sdk_paths.py) to keep the developer's home directory out of Arduino HAL diagnostic strings.
 
@@ -71,7 +73,7 @@ python tools/site.py
 python -m http.server 8000 --bind 127.0.0.1 --directory .pio/site
 ```
 
-Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies the screenshots and builds the search index. The Pages workflow publishes `.pio/site` on pushes to `main`.
+Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies screenshots, builds the search index and generates Web Serial manifests for available Installer images. `python tools/site.py --require-firmware` requires all seven boards. On pushes to `main` the Pages workflow builds and checks those targets before deploying `.pio/site`. The firmware workflow covers the 13 standalone builds and host tests.
 
 Edit the guides in Markdown. The home page uses `docs/site/hero.html` and the 22-column block art in `docs/site/wordmark.txt`. The generator renders the characters on a fixed grid so the strokes join even when a browser lacks a suitable font. The site respects the system's reduced motion preference.
 
