@@ -24,6 +24,7 @@ static string readFile(const string& path) {
 static void tick(unsigned dt=110) { ms+=dt; os.loop(); }
 static void bootTests() {
     using namespace Board;
+    const auto originalTime=ms;
     auto step=[](unsigned dt=10) { ms+=dt; return Boot::poll(desktop()); };
     auto clicks=[&](int n) {
         for (int i=0;i<n;++i) {
@@ -68,6 +69,7 @@ static void bootTests() {
         assert(closed==opens);
     }
     connected=false; ready(); assert(step(1600));
+    ms=originalTime;
     puts("PASS: boot gestures, stalled verification, errors, read-only SafeMod, load alert and sensor registry");
 }
 static void task() { assert(queuedTask); queuedTask(taskArg); tick(); }
@@ -174,7 +176,8 @@ int main(int argc,char** argv) {
     puts("PASS: Installer, Wi-Fi, HTTPS, mirror, pagination, USB and NVS failures");
 #else
     assert(run(readFile("desktops/ember.adesk")));
-    send(EventType::Tap,38,65); ms+=2100; assert(Desk::frame(ms) && d.at(19,64)=="2 s");
+    // Uptime is reported in whole seconds. A 2100 ms jump may cross three boundaries.
+    send(EventType::Tap,38,65); ms+=2000; assert(Desk::frame(ms) && d.at(19,64)=="2 s");
     send(EventType::SwipeRight); assert(d.at(19,64)=="0 s");
     send(EventType::Tap,290,222); assert(!Desk::atHome()); send(EventType::Home); assert(Desk::atHome());
 #endif
