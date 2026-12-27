@@ -10,21 +10,15 @@
   <link rel="stylesheet" href="style.css">
   <script src="search.js" defer></script><script src="site.js" defer></script>
 </head>
-<body>
+<body class="{page_class}">
   <a class="skip" href="#guide">Skip to guide</a>
   <header><div class="wrap top">
-    <a class="brand" href="index.html"><img src="ark.svg" alt="" width="35" height="35">ArkOS <span>Docs</span></a>
-    <a class="version" href="{release}">v{version}</a>
-    <button id="search" type="button" aria-label="Search documentation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search docs</span><kbd>/</kbd></button>
-    <a class="git" href="{repo}">GitHub ↗</a>
-    <button class="menu" aria-expanded="false" aria-controls="chapters" type="button">Menu</button>
+    <a class="brand" href="index.html"><img src="ark.svg" alt="" width="34" height="34">ArkOS <span>Docs</span></a>
+    <button id="search" type="button" aria-label="Search documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search docs</span><kbd>/</kbd></button>
+    <a class="git" href="{repo}">GitHub <span aria-hidden="true">↗</span></a>
+    {menu}
   </div></header>
-  {hero}
-  <div class="wrap layout" id="guide">
-    <nav id="chapters" aria-label="Guides"><strong>Documentation</strong>{nav}</nav>
-    <main>{content}<footer><a href="{repo}/blob/main/{source}">View source ↗</a><a href="{repo}/issues">Report an issue ↗</a></footer></main>
-    <aside><strong>On this page</strong>{toc}</aside>
-  </div>
+  {body}
   <dialog aria-label="Search documentation"><form method="dialog"><input type="search" id="query" aria-label="Search text" placeholder="Search all guides…" autocomplete="off"><button>Close</button></form><div id="results"></div></dialog>
 </body>
 </html>

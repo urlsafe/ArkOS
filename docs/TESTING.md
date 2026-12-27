@@ -71,7 +71,9 @@ python tools/site.py
 python -m http.server 8000 --bind 127.0.0.1 --directory .pio/site
 ```
 
-Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies the screenshots and builds the search index. The Pages workflow publishes `.pio/site` on pushes to `main`. Content edits belong in the Markdown files. Site styling and scripts live in `docs/site/`.
+Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies the screenshots and builds the search index. The Pages workflow publishes `.pio/site` on pushes to `main`.
+
+Edit the guides in Markdown. The home page uses `docs/site/hero.html` and the 22-column block art in `docs/site/wordmark.txt`. The generator renders the characters on a fixed grid so the strokes join even when a browser lacks a suitable font. The site respects the system's reduced motion preference.
 
 ## Reporting a problem
 

@@ -15,7 +15,7 @@ OUT = ROOT/'.pio/site'
 REPO = 'https://github.com/urlsafe/ArkOS'
 VERSION = json.loads((ROOT/'lib/ArkOS/library.json').read_text(encoding='utf8'))['version']
 PAGES = {
-    'README.md': ('index.html', 'Overview'),
+    'README.md': ('overview.html', 'Getting started'),
     'docs/HARDWARE.md': ('hardware.html', 'Hardware & flashing'),
     'emulator/README.md': ('studio.html', 'CYD Studio'),
     'docs/DESKTOP.md': ('desktop.html', 'Create a desktop'),
@@ -47,6 +47,34 @@ def rewrite(match, source):
     return f'{attr}="{target}"'
 
 
+def wordmark():
+    """Draw the original block characters on a 2:1 terminal grid without font seams."""
+    rows = (ASSETS/'wordmark.txt').read_text(encoding='utf8').splitlines()
+    width = max(map(len, rows))
+    cells = {'█': (0, 0, 2, 4), '▄': (0, 2, 2, 2), '▌': (0, 0, 1, 4), '▐': (1, 0, 1, 4)}
+    letters = ['']
+    for x, column in enumerate(zip(*(row.ljust(width) for row in rows))):
+        if not ''.join(column).strip():
+            letters.append('')
+        for y, char in enumerate(column):
+            if char == ' ':
+                continue
+            dx, dy, w, h = cells[char]
+            letters[-1] += f'M{2*x+dx} {4*y+dy}h{w}v{h}h-{w}z'
+    paths = ''.join(f'<path style="--i:{i}" d="{d}"/>' for i, d in enumerate(letters))
+    return (f'<svg class="wordmark" role="img" aria-label="ArkOS" shape-rendering="crispEdges" '
+            f'viewBox="0 2 {width*2} {len(rows)*4-2}"><desc>{escape(chr(10).join(rows))}</desc>{paths}</svg>')
+
+
+def page(filename, title, body, home=False):
+    menu = '' if home else ('<button class="menu" aria-expanded="false" aria-controls="chapters" '
+                            'type="button">Menu</button>')
+    template = (ASSETS/'page.html').read_text(encoding='utf8')
+    html = template.format(title=escape(title), body=body, repo=REPO, version=VERSION,
+                           menu=menu, page_class='landing' if home else 'reading')
+    (OUT/filename).write_text(html, encoding='utf8')
+
+
 def render(key, search):
     source = ROOT/key
     filename, title = PAGES[key]
@@ -64,15 +92,11 @@ def render(key, search):
             search.append([title,unescape(heading[2]),filename+'#'+heading[1],' '.join(text.split()).lower()])
     nav = ''.join(f'<a href="{url}"'+(' aria-current="page"' if url==filename else '')+
                   f'>{escape(name)}</a>' for url,name in PAGES.values())
-    hero = ''
-    if filename=='index.html':
-        hero = (ASSETS/'hero.html').read_text(encoding='utf8')
+    if key == 'README.md':
         content = content[content.index('<blockquote>'):]
         content = '<h1 id="'+md.toc_tokens[0]['id']+'">Getting started</h1>'+content
-    template = (ASSETS/'page.html').read_text(encoding='utf8')
-    html = template.format(title=escape(title),nav=nav,toc=toc,hero=hero,content=content,
-                           repo=REPO,source=key,version=VERSION,release=REPO+'/releases/tag/'+VERSION)
-    (OUT/filename).write_text(html,encoding='utf8')
+    template = (ASSETS/'guide.html').read_text(encoding='utf8')
+    page(filename, title, template.format(nav=nav, toc=toc, content=content, repo=REPO, source=key))
 
 
 def check():
@@ -99,11 +123,14 @@ def main():
     css=HtmlFormatter(style='github-dark').get_style_defs('.codehilite')
     (OUT/'syntax.css').write_text(css, encoding='utf8')
     search=[]
+    home = (ASSETS/'hero.html').read_text(encoding='utf8')
+    body = home.format(wordmark=wordmark(), version=VERSION, release=REPO+'/releases/tag/'+VERSION)
+    page('index.html', 'Home', body, home=True)
     for key in PAGES:
         render(key,search)
     (OUT/'search.js').write_text('const sections = '+json.dumps(search)+';',encoding='utf8')
     check()
-    print(f'Built {len(PAGES)} pages, {len(search)} searchable headings. Local links verified.')
+    print(f'Built {len(PAGES)+1} pages, {len(search)} searchable headings. Local links verified.')
 
 
 if __name__=='__main__':

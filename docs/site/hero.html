@@ -1,12 +1,30 @@
-<section class="hero"><div class="wrap intro">
-  <div class="pitch">
-    <div class="status">Early alpha <span>·</span> In development</div>
-    <h1>ArkOS for <em>ESP32</em></h1>
-    <p>Modular firmware for CYD, ESP32-S3 and M5Stick. Try a desktop in CYD Studio, flash your board or build a new interface in C++.</p>
-    <div class="actions"><a href="hardware.html">Flash a board <span>→</span></a><a href="desktop.html">Create a desktop</a></div>
+<main class="wrap home" id="guide">
+  <section class="hero">
+    <div class="pitch">
+      <div class="status">Early alpha <span>·</span> In development</div>
+      <h1>Modular firmware <span>for ESP32.</span></h1>
+      <p>Choose a desktop for CYD, ESP32-S3 or M5Stick. Try it on Windows before flashing your board.</p>
+      <div class="actions">
+        <a href="overview.html">Get started <span aria-hidden="true">→</span></a>
+        <a href="{release}">Download v{version} <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    {wordmark}
+  </section>
+  <div class="directories">
+    <section>
+      <h2>User guides</h2>
+      <a href="overview.html#desktops">Compare desktops</a>
+      <a href="studio.html">Try CYD Studio</a>
+      <a href="overview.html#choose-a-firmware-image">Choose firmware</a>
+      <a href="hardware.html">Hardware and flashing</a>
+    </section>
+    <section>
+      <h2>Developer guides</h2>
+      <a href="desktop.html">Create a desktop</a>
+      <a href="architecture.html">Project architecture</a>
+      <a href="api.html">API reference</a>
+      <a href="testing.html">Testing and release</a>
+    </section>
   </div>
-  <figure>
-    <div class="pcb"><i></i><i></i><i></i><i></i><div class="usb"></div><img id="lcd" width="640" height="480" src="screenshots/home.png" alt="Aurora desktop on a CYD display"></div>
-    <figcaption aria-label="Display screenshots"><button data-screen="home" aria-pressed="true">Aurora</button><button data-screen="ma" aria-pressed="false">MA</button><button data-screen="menu" aria-pressed="false">Apps</button><button data-screen="settings" aria-pressed="false">Settings</button></figcaption>
-  </figure>
-</div></section>
+</main>

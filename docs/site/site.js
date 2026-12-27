@@ -1,18 +1,14 @@
 const one = selector => document.querySelector(selector);
 const menu = one('.menu');
-menu.onclick = () => {
+if (menu) menu.onclick = () => {
   const open = one('nav').classList.toggle('open');
   menu.setAttribute('aria-expanded', String(open));
   menu.textContent = open ? 'Close' : 'Menu';
 };
-document.querySelectorAll('[data-screen]').forEach(button => {
-  button.onclick = () => {
-    one('[aria-pressed=true]').setAttribute('aria-pressed', 'false');
-    button.setAttribute('aria-pressed', 'true');
-    one('#lcd').src = `screenshots/${button.dataset.screen}.png`;
-    one('#lcd').alt = `${button.textContent} on a CYD display`;
-  };
-});
+// Preserve links to README sections from the original single-page overview.
+if (one('.home') && sections.some(row => row[2] === 'overview.html' + location.hash)) {
+  location.replace('overview.html' + location.hash);
+}
 const dialog = one('dialog'), query = one('#query'), results = one('#results');
 function find() {
   const terms = query.value.trim().toLowerCase().split(/\s+/);
@@ -50,7 +46,7 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     one('#search').click();
   }
-  if (event.key === 'Escape' && one('nav').classList.contains('open')) menu.click();
+  if (event.key === 'Escape' && menu?.getAttribute('aria-expanded') === 'true') menu.click();
 });
 if (navigator.clipboard) document.querySelectorAll('.codehilite').forEach(box => {
   const button = document.createElement('button');
