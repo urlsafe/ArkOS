@@ -1,0 +1,61 @@
+"""Run deterministic C++ driver tests on a PC with GCC, without PlatformIO."""
+from pathlib import Path
+import hashlib
+import os
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT/'.pio/host'
+LIB = ROOT/'lib/ArkOS/src'
+FAKES = ROOT/'tests/host'
+
+
+def run(*args):
+    subprocess.run(args, cwd=ROOT, check=True)
+
+
+def main():
+    OUT.mkdir(exist_ok=True, parents=True)
+    for ext, digest in [('c', '298581a04a36c0165da4b0aade235c23088cb2faa58651d720ea2f3706ed0b0d'),
+                        ('h', '25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee')]:
+        src = ROOT/'emulator/preview'/('cJSON.'+ext)
+        data = src.read_bytes().replace(b'\r\n', b'\n')
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f'Unexpected contents: {src}')
+        (OUT/src.name).write_bytes(data)
+    run('gcc','-c', OUT/'cJSON.c','-o',OUT/'cJSON.o')
+    cpp = ['g++','-std=c++17','-I'+str(FAKES),'-I'+str(LIB),'-I'+str(OUT)]
+    suffix = '.exe' if os.name=='nt' else ''
+    for flag in ['ARKOS_PANEL_ILI9341','ARKOS_E32R28T','ARKOS_S3_16MB']:
+        target=OUT/('touch-'+flag+suffix)
+        run(*cpp,'-DWITH_TOUCH','-D'+flag,FAKES/'touch.cpp',LIB/'internal/Touch.cpp','-o',target)
+        run(target)
+    objects=[OUT/'cJSON.o']
+    for source in LIB.glob('*.cpp'):
+        obj=OUT/(source.stem+'.o')
+        run(*cpp,'-c',source,'-o',obj)
+        objects.append(obj)
+    for name in ['check','services']:
+        target=OUT/(name+suffix)
+        run(*cpp,FAKES/(name+'.cpp'),*objects,'-o',target)
+        run(target,*(sys.argv[1:] if name=='services' else []))
+    apps=ROOT/'lib/ArkApps/src'
+    target=OUT/('apps'+suffix)
+    run(*cpp,'-I'+str(apps),FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',
+        *apps.glob('*.cpp'),*objects,'-o',target)
+    run(target)
+    for stick in ['ARKOS_PLUS2','ARKOS_STICKS3']:
+        target=OUT/(stick+suffix)
+        flags=['-DCONFIG_IDF_TARGET_ESP32S3'] if stick=='ARKOS_STICKS3' else []
+        run(*cpp,*flags,'-DARKOS_STICK','-D'+stick,'-I'+str(ROOT/'lib/ArkApps/src'),
+            FAKES/'stick.cpp',ROOT/'src/desktops/MA/Stick.cpp',*LIB.glob('*.cpp'),OUT/'cJSON.o','-o',target)
+        run(target)
+    target=OUT/('s3'+suffix)
+    run(*cpp,'-DCONFIG_IDF_TARGET_ESP32S3','-DARKOS_S3_16MB',FAKES/'s3.cpp',*LIB.glob('*.cpp'),
+        OUT/'cJSON.o','-o',target)
+    run(target)
+
+
+if __name__=='__main__':
+    main()

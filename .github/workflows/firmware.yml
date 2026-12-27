@@ -1,0 +1,36 @@
+name: ArkOS firmware
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/test_host.py
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [cyd_ili9341, cyd_st7789, e32r28t_ili9341, e32r28t_st7789, minimal,
+              ma, ma_st7789, ma_e32r28t_ili9341, ma_e32r28t_st7789,
+              s3_16mb, ma_s3_16mb, stickc_plus2, sticks3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install platformio==6.2.0
+      - run: python tools/images.py ${{ matrix.env }}
+      - run: python tools/release.py ${{ matrix.env }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArkOS-${{ matrix.env }}
+          path: dist/*.bin
+          if-no-files-found: error

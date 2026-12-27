@@ -1,0 +1,37 @@
+#include <ArkOS.h>
+#include <M5Unified.h>
+#include <WiFi.h>
+using namespace Ark;
+void tick(unsigned dt=50) {ms+=dt; os.loop();}
+void A() {M5.BtnA.click=true; tick();}
+void B() {M5.BtnB.click=true; tick();}
+void holdB() {M5.BtnB.hold=true; tick();}
+void holdA() {M5.BtnA.hold=true; tick();}
+int main() {
+    os.begin(desktop());
+    auto& lcd=os.display;
+    assert(lcd.at()=="MA" && lcd.brightness==255);
+    int before=lcd.pixels;
+    B(); assert(lcd.clears==1 && lcd.pixels-before==2*75*24);
+    A(); assert(lcd.at()=="Settings");
+    holdB(); A(); assert(lcd.at(10,58)=="This is test!"); A();
+    A(); assert(lcd.at(10,35)=="Network"); A(); assert(lcd.at(10,35)=="Audio");
+    B(); A(); assert(lcd.at()=="Speaker");
+    A(); assert(M5.Speaker.enabled); tick(200); assert(!M5.Speaker.enabled);
+    holdB(); A(); assert(os.audio.volume()==40);
+    holdA(); A(); holdB(); A(); assert(lcd.at()=="Microphone");
+    A(); tick(); assert(M5.Mic.enabled && os.audio.level()==50);
+    holdA(); assert(!M5.Mic.enabled && !os.audio.listening());
+    B(); A(); A(); assert(lcd.at()=="Wi-Fi");
+    A(); const int clears=lcd.clears;
+    B(); A(); B(); before=lcd.pixels; holdB(); assert(lcd.pixels-before==2*22*17);
+    A(); assert(lcd.at(40,6)=="q" && lcd.clears==clears);
+    holdB(); holdB(); A(); holdB(); A(); assert(lcd.at()=="Key");
+    A(); B(); A(); assert(lcd.at(40,6)=="* (1)");
+    holdA(); assert(lcd.at()=="SSID" && lcd.at(40,6)=="q");
+    holdB(); A(); holdB(); A(); assert(lcd.at(40,6)=="* (1)");
+    holdB(); A(); holdB(); A(); assert(WiFi.network=="q" && WiFi.password=="2");
+    WiFi.link=WL_CONNECTED; tick(150); assert(lcd.at(10,28)=="Connected");
+    A(); holdA(); holdB(); A(); assert(lcd.at()=="Weather");
+    puts("PASS: Stick 240x135 layout, A/B clicks and holds, apps, speaker, mic, masked Wi-Fi keyboard");
+}
