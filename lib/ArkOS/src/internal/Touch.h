@@ -10,6 +10,7 @@ enum class TouchEvent : uint8_t {
     Down,     // finger just touched the panel
     Tap,      // clean short press released -> (x, y) valid
     Release,  // released after a drag / long hold -> treat as cancel
+    SwipeLeft, SwipeRight,
 };
 
 class ArkTouch {

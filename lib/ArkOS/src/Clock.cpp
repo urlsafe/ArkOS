@@ -42,11 +42,15 @@ void Clock::begin() {
 }
 
 uint32_t Clock::now() const {
+    const time_t utc = time(nullptr);
+    if (utc >= 1704067200) return static_cast<uint32_t>(utc);
     return _baseEpoch + (uint32_t)(esp_timer_get_time() / 1000000LL);
 }
 
+bool Clock::synced() const { return time(nullptr) >= 1704067200; }
+
 void Clock::timeStr(char* buf, size_t n) const {
-    time_t t = (time_t)now();
+    time_t t = (time_t)now() + _offset;
     struct tm tmv;
     gmtime_r(&t, &tmv);
     snprintf(buf, n, "%02d:%02d", tmv.tm_hour, tmv.tm_min);
@@ -56,7 +60,7 @@ void Clock::dateStr(char* buf, size_t n) const {
     static const char* wdays[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     static const char* months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    time_t t = (time_t)now();
+    time_t t = (time_t)now() + _offset;
     struct tm tmv;
     gmtime_r(&t, &tmv);
     snprintf(buf, n, "%s, %d %s", wdays[tmv.tm_wday % 7], tmv.tm_mday, months[tmv.tm_mon % 12]);

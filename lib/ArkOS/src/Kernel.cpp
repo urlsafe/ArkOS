@@ -1,11 +1,19 @@
 #include "ArkOS.h"
+#ifdef ARKOS_STICK
+#include <M5Unified.h>
+#else
 #include "internal/Touch.h"
+#endif
 #include <esp_timer.h>
 
 namespace Ark {
 
 Kernel os;
+#ifdef ARKOS_STICK
+Kernel::Kernel() : display(M5.Display) {}
+#else
 static ArkTouch touch;
+#endif
 
 bool Kernel::attach(Module& module) {
     if (_desktop || _count == MaxModules) return false;
@@ -19,9 +27,27 @@ bool Kernel::attach(Module& module) {
 void Kernel::begin(Desktop& desktop) {
     if (_desktop) return;
     _desktop = &desktop;
+#ifdef ARKOS_STICK
+#ifdef ARKOS_PLUS2
+    pinMode(4, OUTPUT);
+    digitalWrite(4, HIGH); // keep battery power latched
+#endif
+    auto cfg = M5.config();
+    cfg.internal_imu = cfg.internal_rtc = cfg.output_power = false;
+    cfg.external_display_value = 0;
+#ifdef ARKOS_PLUS2
+    cfg.fallback_board = m5::board_t::board_M5StickCPlus2;
+#else
+    cfg.fallback_board = m5::board_t::board_M5StickS3;
+#endif
+    M5.begin(cfg);
+    display.setRotation(1);
+    display.setTextWrap(false);
+#endif
     Serial.begin(115200);
     Serial.printf("\n[ark] ArkOS %s, desktop: %s\n", ARKOS_VERSION, desktop.name());
 
+#ifndef ARKOS_STICK
     ledcSetup(PWM_CH_BL, PWM_FREQ_BL, PWM_RES_BL);
     ledcAttachPin(PIN_TFT_BL, PWM_CH_BL);
     setBrightness(0);
@@ -38,6 +64,7 @@ void Kernel::begin(Desktop& desktop) {
     display.fillScreen(TFT_BLACK);
     touch.begin();
     pinMode(PIN_BOOT_BTN, INPUT_PULLUP);
+#endif
     clock.begin();
     _minute = clock.now() / 60;
     setBrightness(255);
@@ -60,6 +87,8 @@ void Kernel::loop() {
         dispatch(EventType::WifiChanged);
     }
     if (wifi.finishPing()) dispatch(EventType::PingFinished);
+    if (weather.poll(millis(), wifi.connected())) dispatch(EventType::WeatherChanged);
+    audio.poll(millis());
 
     const bool client = bluetooth.connected();
     if (_btEnabled != bluetooth.enabled() || _btConnected != client) {
@@ -73,6 +102,13 @@ void Kernel::loop() {
         _minute = minute;
         dispatch(EventType::Minute);
     }
+#ifdef ARKOS_STICK
+    M5.update();
+    if (M5.BtnA.wasClicked()) dispatch(EventType::Select);
+    if (M5.BtnB.wasClicked()) dispatch(EventType::Next);
+    if (M5.BtnA.wasHold()) dispatch(EventType::Home);
+    if (M5.BtnB.wasHold()) dispatch(EventType::Previous);
+#else
     const bool home = digitalRead(PIN_BOOT_BTN) == LOW;
     if (home && !_homeDown) dispatch(EventType::Home);
     _homeDown = home;
@@ -82,15 +118,22 @@ void Kernel::loop() {
         case TouchEvent::Down:    dispatch(EventType::Down, x, y); break;
         case TouchEvent::Tap:     dispatch(EventType::Tap, x, y); break;
         case TouchEvent::Release: dispatch(EventType::Cancel, x, y); break;
+        case TouchEvent::SwipeLeft: dispatch(EventType::SwipeLeft, x, y); break;
+        case TouchEvent::SwipeRight: dispatch(EventType::SwipeRight, x, y); break;
         case TouchEvent::None:    break;
     }
+#endif
     for (size_t i = 0; i < _count; ++i) _modules[i]->tick(millis());
     _desktop->tick(millis());
     delay(4);
 }
 
 void Kernel::setBrightness(uint8_t duty) {
+#ifdef ARKOS_STICK
+    display.setBrightness(duty);
+#else
     ledcWrite(PWM_CH_BL, duty);
+#endif
     _brightness = duty;
 }
 

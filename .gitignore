@@ -1,0 +1,10 @@
+.pio/
+dist/
+.vscode/
+.venv/
+*.pyc
+__pycache__/
+emulator/core/*.dll
+emulator/vendor/
+emulator/defaults/
+github/

@@ -1,23 +1,21 @@
+#ifndef ARKOS_STICK
 #include "Radios.h"
-#include "gfx.h"
+#include "ArkKeyboard.h"
+#include "Controls.h"
 
 using namespace Ark;
-namespace Fonts = AuroraFonts;
+using namespace Apps;
 
 namespace {
 constexpr int KeyY = 40, KeySize = 32;
-constexpr uint16_t Background = Color::WinBodyBot;
 
-void button(int x, int y, int w, int h, const char* text, bool accent = false) {
-    const uint16_t bg = accent ? Color::Indigo : Color::WinTitle;
-    fillRoundRect(x + 2, y + 2, w - 4, h - 4, 7, bg);
-    drawText(Fonts::button, text, x + w / 2, y + h / 2, Color::White, bg, MC_DATUM);
-}
-
-void header(const char* title) {
-    tft.fillRect(0, 0, 320, 204, Background);
-    drawText(Fonts::title, title, 16, 20, Color::White, Background, ML_DATUM);
-    button(278, 3, 36, 34, "×");
+// In TFT_eSPI font 2, ASCII 0x60 is a degree sign. Preserve the character
+// entered on the keyboard and correct only its glyph on the LCD.
+void grave(int x, int y, uint16_t bg) {
+    auto& d = os.display;
+    d.fillRect(x,y-8,5,16,bg);
+    d.drawLine(x,y-6,x+3,y-3,White);
+    d.drawLine(x+1,y-6,x+4,y-3,White);
 }
 }  // namespace
 
@@ -28,6 +26,7 @@ void Radios::open(bool wifi) {
 }
 
 void Radios::close() {
+    _highlight = false;
     memset(_password, 0, sizeof _password);
     memset(_ssid, 0, sizeof _ssid);
 }
@@ -60,7 +59,7 @@ void Radios::drawStatus() {
                 state = "Connected";
                 primary = "Disconnect";
                 secondary = "Ping gateway";
-                snprintf(line, sizeof line, "%s   ·   %ld dBm", net.ip().toString().c_str(), (long)net.rssi());
+                snprintf(line, sizeof line, "%s   /   %ld dBm", net.ip().toString().c_str(), (long)net.rssi());
                 switch (net.pingState()) {
                     case PingState::Pending: secondary = "Pinging..."; break;
                     case PingState::Reply: snprintf(line, sizeof line, "Gateway replied in %lu ms", (unsigned long)net.pingMs()); break;
@@ -76,19 +75,38 @@ void Radios::drawStatus() {
         state = bt.connected() ? "Client connected" : bt.enabled() ? "Listening" : "Off";
         primary = bt.enabled() ? "Turn off" : "Turn on";
         if (bt.connected()) secondary = "Send hello";
-        snprintf(line, sizeof line, "Classic SPP   ·   Device name: ArkOS");
+        snprintf(line, sizeof line, "%s   /   Device name: ArkOS", bt.transport());
     }
-    fillRoundRect(14, 46, 292, 89, 12, Color::WinCard);
-    drawRoundRect(14, 46, 292, 89, 12, Color::WinCardEdge);
-    drawText(Fonts::title, state, 160, 76, Color::CyanLight, Color::WinCard, MC_DATUM);
-    drawText(Fonts::body, _notice ? _notice : line, 160, 108, Color::TextMid, Color::WinCard, MC_DATUM);
+    os.display.fillRoundRect(14, 46, 292, 89, 12, Card);
+    label(state, 160, 76, Mint, Card, MC_DATUM, 4);
+    label(_notice ? _notice : line, 160, 108, Muted, Card);
     if (secondary) button(12, 148, 148, 44, secondary);
     button(secondary ? 160 : 12, 148, secondary ? 148 : 296, 44, primary, true);
 }
 
+void Radios::highlight(uint16_t color) {
+    const int width = _keyY < KeyY + 4 * KeySize ? KeySize : 64;
+    const int y = KeyY + ((_keyY - KeyY) / KeySize) * KeySize;
+    os.display.drawRoundRect((_keyX / width) * width + 1, y + 1, width - 2, KeySize - 2, 8, color);
+}
+
+void Radios::press(int x, int y) {
+    _keyX = x;
+    _keyY = y;
+    _highlight = (_page == Page::Ssid || _page == Page::Password) && y >= KeyY && y < KeyY + 5 * KeySize;
+    if (_highlight) highlight(Mint);
+}
+
+void Radios::unpress() {
+    if (_highlight) highlight(Background);
+    _highlight = false;
+}
+
 void Radios::tap(int x, int y) {
     if (_page == Page::Ssid || _page == Page::Password) {
-        key(x, y);
+        // Use the key shown on contact. A few pixels of drift at lift-off
+        // must not select the neighbouring key. The driver cancels drags.
+        key(_keyX, _keyY);
         return;
     }
     if (y < 148 || y >= 192 || x < 12 || x >= 308) return;
@@ -115,43 +133,61 @@ void Radios::tap(int x, int y) {
 }
 
 const char* Radios::keys() const {
-    if (_symbols) return "0123456789" "!@#$%^&*()" "-_=+[]{}\\|" ";:'\",.<>/?";
-    if (_caps) return "1234567890" "QWERTYUIOP" "ASDFGHJKL~" "ZXCVBNM.-_";
-    return "1234567890" "qwertyuiop" "asdfghjkl`" "zxcvbnm.-_";
+    return layout(_caps, _symbols);
 }
 
-void Radios::drawField() {
+void Radios::drawField(bool heading) {
     const bool secret = _page == Page::Password;
-    tft.fillRect(0, 0, 276, 40, Background);
-    drawText(Fonts::button, secret ? "< Key" : "SSID", 12, 20, Color::CyanLight, Background, ML_DATUM);
+    if (os.display.fontLoaded) os.display.unloadFont();
+    if (heading) {
+        os.display.fillRect(0, 0, 66, 40, Background);
+        label(secret ? "< Key" : "SSID", 12, 20, Mint, Background, ML_DATUM);
+    }
+    os.display.fillRect(66, 11, 210, 18, Background);
     const size_t length = strlen(secret ? _password : _ssid);
     char text[40];
     if (!length) snprintf(text, sizeof text, "%s", secret ? "Blank for open Wi-Fi" : "Network name");
     else if (secret) snprintf(text, sizeof text, "%.*s  (%u)", (int)min(length, size_t(16)), "****************", (unsigned)length);
-    else snprintf(text, sizeof text, "%s", _ssid + (length > 18 ? length - 18 : 0));
-    drawText(Fonts::body, text, 66, 20, length ? Color::White : Color::TextMuted, Background, ML_DATUM);
+    else {
+        const char* visible = _ssid;
+        while (*visible && os.display.textWidth(visible, 2) > 203) ++visible;
+        snprintf(text, sizeof text, "%s", visible);
+    }
+    label(text, 66, 20, length ? White : Muted, Background, ML_DATUM);
+    for (char* p = strchr(text,'`'); p; p = strchr(p+1,'`')) {
+        *p = 0;
+        grave(66+os.display.textWidth(text,2),20,Background);
+        *p = '`';
+    }
 }
 
-void Radios::drawKeyboard() {
-    header("");
-    drawField();
+void Radios::drawKeyboard(const char* previous) {
+    if (!previous) header("");
+    drawField(true);
     const char* layout = keys();
     for (int i = 0; i < 40; ++i) {
+        if (previous && previous[i] == layout[i]) continue;
         const char label[] = {layout[i], 0};
-        button((i % 10) * KeySize, KeyY + (i / 10) * KeySize, KeySize, KeySize, label);
+        const int x = (i % 10) * KeySize, y = KeyY + (i / 10) * KeySize;
+        button(x,y,KeySize,KeySize,label);
+        if (layout[i]=='`') grave(x+14,y+16,Highlight);
     }
-    const char* actions[] = {_caps ? "abc" : "ABC", _symbols ? "Letters" : "!@#", "Space", "Del",
+    const char* actions[] = {_caps && !_symbols ? "abc" : "ABC", _symbols ? "abc" : "!@#", "Space", "Del",
                             _page == Page::Ssid ? "Next" : "Join"};
-    for (int i = 0; i < 5; ++i) button(i * 64, KeyY + 4 * KeySize, 64, KeySize, actions[i], i == 4);
+    for (int i = 0; i < 5; ++i) {
+        if (previous && (i == 2 || i == 3)) continue;
+        button(i * 64, KeyY + 4 * KeySize, 64, KeySize, actions[i], i == 4);
+    }
 }
 
 void Radios::key(int x, int y) {
     const bool secret = _page == Page::Password;
+    const char* previous = keys();
     if (y < KeyY) {
         if (secret && x < 64) {
-            memset(_password, 0, sizeof _password);
             _page = Page::Ssid;
-            drawKeyboard();
+            _caps = _symbols = false;
+            drawKeyboard(previous);
         }
         return;
     }
@@ -167,15 +203,15 @@ void Radios::key(int x, int y) {
         }
     } else if (row == 4) {
         switch (x / 64) {
-            case 0: _caps = !_caps; _symbols = false; drawKeyboard(); break;
-            case 1: _symbols = !_symbols; drawKeyboard(); break;
-            case 3: if (length) value[length - 1] = 0; drawField(); break;
+            case 0: _caps = _symbols || !_caps; _symbols = false; drawKeyboard(previous); break;
+            case 1: _caps = false; _symbols = !_symbols; drawKeyboard(previous); break;
+            case 3: if (length) { value[length - 1] = 0; drawField(); } break;
             case 4:
                 if (!secret) {
                     if (!length) return;
                     _page = Page::Password;
                     _caps = _symbols = false;
-                    drawKeyboard();
+                    drawKeyboard(previous);
                 } else {
                     if (!os.wifi.connect(_ssid, _password)) _notice = "Could not start connection";
                     memset(_password, 0, sizeof _password);
@@ -186,3 +222,4 @@ void Radios::key(int x, int y) {
         }
     }
 }
+#endif

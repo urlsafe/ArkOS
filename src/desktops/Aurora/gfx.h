@@ -4,12 +4,6 @@
 
 extern TFT_eSPI& tft;
 
-namespace AuroraFonts {
-extern const uint8_t* const body;
-extern const uint8_t* const button;
-extern const uint8_t* const title;
-}
-
 namespace Ark {
 
 // --- Colour helpers ---------------------------------------------------------

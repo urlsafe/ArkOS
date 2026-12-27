@@ -26,6 +26,15 @@
 
 // TFT_BL is deliberately not defined: ArkOS owns the backlight (LEDC PWM on
 // GPIO 21) so it can fade the panel at boot and on idle.
+#if defined(ARKOS_S3_16MB)
+// DevKitC-1 N16, external SPI ILI9341. Avoid USB, flash and OPI PSRAM pins.
+#define TFT_MISO 13
+#define TFT_MOSI 11
+#define TFT_SCLK 12
+#define TFT_CS   10
+#define TFT_DC    9
+#define TFT_RST   8
+#else
 #define TFT_MISO 12
 #define TFT_MOSI 13
 #define TFT_SCLK 14
@@ -34,6 +43,7 @@
 #define TFT_RST  -1
 
 #define USE_HSPI_PORT
+#endif
 
 // Fonts
 #define LOAD_GLCD

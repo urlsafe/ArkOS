@@ -143,21 +143,27 @@ void fillTopRoundedRect(int x, int y, int w, int h, int r, uint16_t top, uint16_
 // Text
 // ---------------------------------------------------------------------------
 
+// Loading a VLW font allocates seven tables and walks every glyph. Keep the
+// current one across adjacent labels (e.g. the 45 buttons on the keyboard).
+static void selectFont(const uint8_t* font) {
+    static const uint8_t* current = nullptr;
+    if (current == font && tft.fontLoaded) return;
+    tft.loadFont(font);
+    current = font;
+}
+
 void drawText(const uint8_t* font, const char* s, int x, int y, uint16_t fg, uint16_t bg, uint8_t datum) {
     if (!font || !s) return;
-    tft.loadFont(font);
+    selectFont(font);
     tft.setTextDatum(datum);
     tft.setTextColor(fg, bg);
     tft.drawString(s, x, y);
-    tft.unloadFont();
 }
 
 int textWidth(const uint8_t* font, const char* s) {
     if (!font || !s) return 0;
-    tft.loadFont(font);
-    int w = tft.textWidth(s);
-    tft.unloadFont();
-    return w;
+    selectFont(font);
+    return tft.textWidth(s);
 }
 
 // ---------------------------------------------------------------------------

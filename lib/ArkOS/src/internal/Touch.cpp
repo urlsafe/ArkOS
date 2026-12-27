@@ -1,3 +1,4 @@
+#ifndef ARKOS_STICK
 #include "Touch.h"
 
 namespace {
@@ -113,7 +114,8 @@ TouchEvent ArkTouch::poll(int16_t& x, int16_t& y) {
         int16_t sx = 0, sy = 0;
         mapToScreen(rx, ry, sx, sy);
         if (!_down) {
-            if (_hasLastRelease && (now - _lastReleaseMs) < 60) return TouchEvent::None;
+            // Reject contact bounce, but allow distinct taps separated by 20 ms.
+            if (_hasLastRelease && (now - _lastReleaseMs) < 10) return TouchEvent::None;
             _down = true;
             _dragged = false;
             _startX = _lastX = sx;
@@ -137,7 +139,11 @@ TouchEvent ArkTouch::poll(int16_t& x, int16_t& y) {
         y = _lastY;
         const uint32_t held = now - _startMs;
         if (!_dragged && held >= 12 && held <= 2000) return TouchEvent::Tap;
+        const int dx = x - _startX, dy = y - _startY;
+        if (held <= 1000 && abs(dx) >= 54 && abs(dx) >= abs(dy) * 2)
+            return dx < 0 ? TouchEvent::SwipeLeft : TouchEvent::SwipeRight;
         return TouchEvent::Release;
     }
     return TouchEvent::None;
 }
+#endif

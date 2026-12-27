@@ -2,16 +2,22 @@
 
 #include <Arduino.h>
 #include <IPAddress.h>
+#define ARKOS_VERSION "0.3.0"
+#ifdef ARKOS_STICK
+#include <M5GFX.h>
+#define ARK_SCREEN_W 240
+#define ARK_SCREEN_H 135
+#else
 #include <TFT_eSPI.h>
-
-#define ARKOS_VERSION "0.2.0"
 #define ARK_SCREEN_W 320
 #define ARK_SCREEN_H 240
+#endif
 
 namespace Ark {
 
 enum class EventType : uint8_t {
-    Down, Tap, Cancel, Home, Minute, WifiChanged, PingFinished, BluetoothChanged
+    Down, Tap, Cancel, Home, Minute, WifiChanged, PingFinished, BluetoothChanged,
+    SwipeLeft, SwipeRight, Next, Previous, Select, WeatherChanged
 };
 
 struct Event {
@@ -40,12 +46,55 @@ Desktop& desktop();
 class Clock {
 public:
     uint32_t now() const;
+    bool synced() const;
+    int32_t offsetSeconds() const { return _offset; }
     void timeStr(char* buf, size_t size) const;  // HH:MM
     void dateStr(char* buf, size_t size) const;  // Sun, 27 Dec
 private:
     friend class Kernel;
+    friend class Weather;
     void begin();
     uint32_t _baseEpoch = 0;
+    int32_t _offset = 0;
+};
+
+enum class WeatherState : uint8_t { Offline, Syncing, Loading, Current, Failed };
+
+class Weather {
+public:
+    WeatherState state() const { return _state; }
+    bool valid() const { return _valid; }
+    float celsius() const { return _temperature; }
+    const char* conditions() const;
+    const char* status() const;
+    void summary(char* text, size_t size) const;
+    bool refresh();
+private:
+    friend class Kernel;
+    bool poll(uint32_t nowMs, bool online);
+    WeatherState _state = WeatherState::Offline;
+    bool _valid = false, _online = false, _request = false;
+    uint32_t _since = 0, _generation = 0;
+    int _code = -1;
+    float _temperature = 0;
+};
+
+class Audio {
+public:
+    uint8_t volume() const { return _volume; }
+    void setVolume(int percent);
+    bool beep(uint16_t hz = 880, uint16_t durationMs = 180);
+    bool monitor(bool enable);
+    bool listening() const { return _listening; }
+    uint8_t level() const { return _level; }
+    const char* inputName() const;
+    const char* outputName() const;
+private:
+    friend class Kernel;
+    void poll(uint32_t nowMs);
+    bool _listening = false, _playing = false;
+    uint8_t _volume = 30, _level = 0;
+    uint32_t _end = 0, _sampleAt = 0;
 };
 
 enum class WifiState : uint8_t { Off, Connecting, Connected, Disconnected, Failed, TimedOut };
@@ -78,9 +127,16 @@ private:
     bool _cancelPing = false;
 };
 
-// Classic Bluetooth, Serial Port Profile (SPP) server. Off until start().
+// Classic SPP on ESP32, BLE UART on ESP32-S3. Off until start().
 class Bluetooth {
 public:
+    const char* transport() const {
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+        return "BLE UART";
+#else
+        return "Classic SPP";
+#endif
+    }
     bool start(const char* name = "ArkOS");
     void stop();
     bool enabled() const { return _enabled; }
@@ -95,8 +151,15 @@ private:
 
 class Kernel {
 public:
+#ifdef ARKOS_STICK
+    Kernel();
+    M5GFX& display;
+#else
     TFT_eSPI display;
+#endif
     Clock clock;
+    Weather weather;
+    Audio audio;
     Wifi wifi;
     Bluetooth bluetooth;
 
