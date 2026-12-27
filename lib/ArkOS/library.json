@@ -1,0 +1,10 @@
+{
+  "name": "ArkOS",
+  "version": "0.2.0",
+  "description": "CYD runtime, device services and desktop interface for ESP32",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "dependencies": {
+    "bodmer/TFT_eSPI": "2.5.43"
+  }
+}
