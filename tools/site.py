@@ -1,0 +1,110 @@
+"""Build the English GitHub Pages site from the same Markdown as the release."""
+from html import escape, unescape
+from pathlib import Path
+import json
+import re
+import shutil
+from urllib.parse import urlsplit
+
+from markdown import Markdown
+from pygments.formatters import HtmlFormatter
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT/'docs/site'
+OUT = ROOT/'.pio/site'
+REPO = 'https://github.com/urlsafe/ArkOS'
+VERSION = json.loads((ROOT/'lib/ArkOS/library.json').read_text(encoding='utf8'))['version']
+PAGES = {
+    'README.md': ('index.html', 'Overview'),
+    'docs/HARDWARE.md': ('hardware.html', 'Hardware & flashing'),
+    'emulator/README.md': ('studio.html', 'CYD Studio'),
+    'docs/DESKTOP.md': ('desktop.html', 'Create a desktop'),
+    'docs/ARCHITECTURE.md': ('architecture.html', 'Architecture'),
+    'docs/API.md': ('api.html', 'API reference'),
+    'docs/TESTING.md': ('testing.html', 'Testing & release'),
+}
+
+
+def rewrite(match, source):
+    attr, ref = match.groups()
+    ref = ref.replace('https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/',
+                      '../docs/screenshots/')
+    url = urlsplit(ref)
+    if url.scheme or not url.path:
+        return match.group()
+    path = (source.parent/url.path).resolve()
+    if not path.exists():
+        raise ValueError(f'{source.name}: missing {ref}')
+    key = path.relative_to(ROOT).as_posix()
+    if key in PAGES:
+        target = PAGES[key][0]
+    elif key.startswith('docs/screenshots/'):
+        target = key[5:]
+    else:
+        target = f'{REPO}/{"tree" if path.is_dir() else "blob"}/main/{key}'
+    if url.fragment:
+        target += '#' + url.fragment
+    return f'{attr}="{target}"'
+
+
+def render(key, search):
+    source = ROOT/key
+    filename, title = PAGES[key]
+    md = Markdown(extensions=['tables', 'fenced_code', 'codehilite', 'toc', 'sane_lists'],
+                  extension_configs={'codehilite': {'guess_lang': False}, 'toc': {'permalink': '#'}})
+    content = md.convert(source.read_text(encoding='utf8'))
+    content = re.sub(r'(href|src)="([^"]*)"',lambda m: rewrite(m,source),content)
+    content = content.replace('<table>', '<div class="table"><table>').replace('</table>', '</table></div>')
+    sections = md.toc_tokens[0]['children']
+    toc = ''.join(f'<a href="#{h["id"]}">{h["name"]}</a>' for h in sections)
+    for section in re.split(r'(?=<h[12] id=)', content):
+        heading = re.match(r'<h[12] id="([^"]+)">(.*?)<a ',section)
+        if heading:
+            text = unescape(re.sub('<[^>]+>', ' ',section))
+            search.append([title,unescape(heading[2]),filename+'#'+heading[1],' '.join(text.split()).lower()])
+    nav = ''.join(f'<a href="{url}"'+(' aria-current="page"' if url==filename else '')+
+                  f'>{escape(name)}</a>' for url,name in PAGES.values())
+    hero = ''
+    if filename=='index.html':
+        hero = (ASSETS/'hero.html').read_text(encoding='utf8')
+        content = content[content.index('<blockquote>'):]
+        content = '<h1 id="'+md.toc_tokens[0]['id']+'">Getting started</h1>'+content
+    template = (ASSETS/'page.html').read_text(encoding='utf8')
+    html = template.format(title=escape(title),nav=nav,toc=toc,hero=hero,content=content,
+                           repo=REPO,source=key,version=VERSION,release=REPO+'/releases/tag/'+VERSION)
+    (OUT/filename).write_text(html,encoding='utf8')
+
+
+def check():
+    for page in OUT.glob('*.html'):
+        html = page.read_text(encoding='utf8')
+        for ref in re.findall(r'(?:src|href)="([^"]+)"',html):
+            url=urlsplit(ref)
+            if url.scheme:
+                continue
+            path = OUT/url.path if url.path else page
+            if not path.is_file() or (url.fragment and f'id="{url.fragment}"' not in path.read_text(encoding='utf8')):
+                raise ValueError(f'{page.name}: broken link {ref}')
+
+
+def main():
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir(parents=True)
+    for name in ['style.css','site.js','ark.svg']:
+        shutil.copy2(ASSETS/name, OUT/name)
+    for name in ['Poppins-SemiBold.ttf','Poppins-OFL.txt']:
+        shutil.copy2(ROOT/'tools/fonts'/name, OUT/name)
+    shutil.copytree(ROOT/'docs/screenshots',OUT/'screenshots')
+    css=HtmlFormatter(style='github-dark').get_style_defs('.codehilite')
+    (OUT/'syntax.css').write_text(css, encoding='utf8')
+    search=[]
+    for key in PAGES:
+        render(key,search)
+    (OUT/'search.js').write_text('const sections = '+json.dumps(search)+';',encoding='utf8')
+    check()
+    print(f'Built {len(PAGES)} pages, {len(search)} searchable headings. Local links verified.')
+
+
+if __name__=='__main__':
+    main()

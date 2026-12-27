@@ -1,0 +1,88 @@
+# Hardware and flashing
+
+**Early alpha.** These are build targets. Physical tests on each revision are still required. Read the board markings and schematic before choosing an [image](../README.md#choose-a-firmware-image). Match the SoC, flash size, display bus, controller, touch chip and pin assignments. A matching screen diagonal alone is insufficient.
+
+## CYD and E32R28T
+
+ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash, DIO at 40 MHz and `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
+
+| Function | ESP32 GPIO |
+|---|---|
+| SPI display | MOSI 13, MISO 12, SCLK 14, CS 15, DC 2, reset shared with board |
+| Backlight / BOOT | 21 / 0 |
+| XPT2046 | CS 33, CLK 25, MOSI 32, MISO 39, IRQ 36 |
+| Speaker signal | DAC2 on 26. E32R28T also enables the amplifier by driving 4 low |
+| External amplified analog mic | ADC1 on 35, if available and unused on this revision |
+
+On a regular CYD, GPIO4 belongs to the RGB LED. DAC1 on GPIO25 conflicts with the touch clock. Use an amplifier or the board's amplified audio output. Never drive a low-impedance speaker directly from a DAC. A floating ADC pin can report noise even without a microphone.
+
+The ST7789 color order is RGB for E32R28T and BGR for CYD. The initial landscape calibration for X / Y is `200…3700 / 240…3800` on CYD and `493…3398 / 706…3446` on E32R28T. To calibrate a unit, record stable raw values near each edge, check the axis direction and adjust `CAL_X_MIN/MAX` and `CAL_Y_MIN/MAX` in [Touch.h](../lib/ArkOS/src/internal/Touch.h). Landscape X comes from channel 0x90 and Y from 0xD0. Rebuild and recheck the four corners and center. The simulator's calibration controls change only the virtual sensor.
+
+## ESP32-S3 with 16 MB flash
+
+`s3_16mb` and `ma_s3_16mb` target an ESP32-S3-DevKitC-1 with 16 MB flash, DIO at 80 MHz, `default_16MB.csv` and **external SPI ILI9341 and XPT2046**. PSRAM is optional. An integrated CYD S3 may use different pins, parallel RGB, an I/O expander or capacitive touch. Check its exact model and schematic before using this profile. A different bus or touch controller needs driver work.
+
+| External device | ESP32-S3 GPIO |
+|---|---|
+| ILI9341 | MOSI 11, MISO 13, SCLK 12, CS 10, DC 9, RST 8 |
+| Active-high backlight control | 21 |
+| XPT2046 | T_CS 4, T_CLK 5, T_DIN 6, T_DO 7, T_IRQ 15 |
+| MAX98357A I²S | BCLK 16, LRC/WS 17, DIN 18 |
+| Analog mic with preamp | OUT to 1 (ADC1) |
+| BOOT | 0 |
+
+Disconnect power before wiring. Use a common ground and 3.3 V logic. Keep biased analog signals within 0–3.3 V. Use the display's control input or a suitable transistor for backlight power. Wire the speaker across the amplifier outputs and follow the amplifier's power and enable requirements. See [TFT setup](../include/User_Setup.h), [touch and backlight](../lib/ArkOS/src/internal/Cyd.h) and [audio](../lib/ArkOS/src/Audio.cpp).
+
+## M5Stick with 8 MB flash
+
+MA uses M5Unified and M5GFX in landscape at 240 × 135. Both targets use `default_8MB.csv`. Their binaries are specific to the device. The name “Plus3” is ambiguous; check the printed SKU before using either profile.
+
+| Function | [StickC Plus2 K016-P2](https://docs.m5stack.com/en/core/M5StickC%20PLUS2) | [StickS3 K150](https://docs.m5stack.com/en/core/StickS3) |
+|---|---|---|
+| Chip | ESP32-PICO-V3-02, 2 MB Quad PSRAM | ESP32-S3-PICO-1-N8R8, 8 MB Octal PSRAM |
+| LCD MOSI/SCLK/DC/CS/RST/BL | 15/13/14/5/12/27 | 39/40/45/41/21/38 |
+| A / B | 37 / 39 | 11 / 12 |
+| Audio | Buzzer on 2, SPM1423 PDM clock 0, data 34 | ES8311, AW8737 and MEMS mic. MCLK 18, BCLK 17, WS 15, data 14/16, SCL 48, SDA 47 |
+| Power | GPIO4 held high after startup; C on 35 | M5PM1. The firmware caps speaker gain at 190/255 |
+
+For battery power on Plus2, hold C for over two seconds. For StickS3 download mode, connect USB and hold power until the green LED blinks, then release. Verify the board's power mode before supplying external power through EXT_5V or Grove.
+
+## Flash layout
+
+| Component | Classic ESP32 | ESP32-S3 |
+|---|---|---|
+| Full merged file write address | `0x0` | `0x0` |
+| Bootloader inside file | `0x1000` | `0x0` |
+| Partition table | `0x8000` | `0x8000` |
+| Initial OTA data (`boot_app0.bin`) | `0xe000` | `0xe000` |
+| First application | `0x10000` | `0x10000` |
+
+The 4 MB layout has one 3 MiB app partition. The 8 MB layout has two `0x330000` slots and the 16 MB layout has two `0x640000` slots. A full image includes padding between components and overwrites NVS in that range. Writing only `*-app.bin` requires a compatible existing bootloader, partition table and a boot selection pointing to the first slot.
+
+## Back up and flash
+
+Use a reliable USB data cable. Close serial monitors before flashing. These commands use esptool 4.x in a separate Python environment. Substitute your port and the exact file. On Linux the port may be `/dev/ttyUSB0` or `/dev/ttyACM0`.
+
+```sh
+python -m pip install esptool==4.8.1
+python -m esptool --port COM5 flash_id
+python -m esptool --port COM5 read_flash 0 ALL board-backup.bin
+```
+
+Store the backup privately because it can contain settings and credentials. Compare the detected chip and flash size with the table. Verify the download against `dist/SHA256SUMS.txt`, for example with `Get-FileHash .\dist\ArkOS-MA-ili9341.bin -Algorithm SHA256` in PowerShell or `sha256sum -c SHA256SUMS.txt` inside `dist` on Linux.
+
+Example for **classic ESP32 CYD with ILI9341**, using a full image:
+
+```sh
+python -m esptool --chip esp32 --port COM5 --baud 460800 write_flash 0x0 dist/ArkOS-MA-ili9341.bin
+```
+
+For S3 use `--chip esp32s3` with its matching file. Reset after a successful verification. If the board cannot enter download mode, follow the vendor's BOOT/EN sequence and retry at 115200 baud. Leave secure boot or flash encryption configurations to the board's existing provisioning process. Do not erase a board just to resolve a display mismatch.
+
+## First hardware test
+
+1. Open serial at 115200 (USB CDC on StickS3). Record the revision, environment, firmware checksum, version and desktop from `[ark]`. Check for unexpected resets and watch free heap.
+2. Check orientation, color order, brightness and all four corners. Try both swipes, the catalog, Settings and BOOT. On Stick, test clicks and holds for both buttons.
+3. In Wi-Fi → Connect, type `qwertyui`, delete it, then enter your 2.4 GHz network details. Verify masking, IP and gateway ping. Confirm the local time and weather. Time needs UDP 123; weather needs DNS and HTTPS.
+4. Use a matching SPP or BLE UART client. Subscribe to BLE TX, test **Send hello**, disconnect and restart the server.
+5. Start with low audio volume. Test the speaker, start the mic meter and compare silence with speech. Leave the screen and test the speaker again. If reporting problems, use the [test checklist](TESTING.md#reporting-a-problem).

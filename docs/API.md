@@ -1,121 +1,91 @@
-# ArkOS 0.2 — интерфейс стола и модулей
+# API reference
 
-Подключите `#include <ArkOS.h>`. Публичный заголовок — [ArkOS.h](../lib/ArkOS/src/ArkOS.h), экземпляр ядра — `Ark::os`. Внутренние драйверы и исходники Aurora подключать не требуется.
+Include `<ArkOS.h>`. The public declarations are in [ArkOS.h](../lib/ArkOS/src/ArkOS.h). The singleton `Ark::os` owns the display and services. Call this API from the Arduino loop task. Background tasks should post results for the loop to consume. The [desktop tutorial](DESKTOP.md) shows a complete implementation.
 
-## Контракт рабочего стола
+## Kernel and modules
 
-Минимальный `src/desktops/MyDesk/MyDesk.cpp`:
-
-```cpp
-#include <ArkOS.h>
-
-class MyDesk final : public Ark::Desktop {
-public:
-    const char* name() const override { return "MyDesk"; }
-
-    void begin() override {
-        auto& tft = Ark::os.display;
-        tft.fillScreen(TFT_BLACK);
-        tft.setTextColor(TFT_CYAN, TFT_BLACK);
-        tft.drawString("Hello from MyDesk", 12, 12, 4);
-    }
-
-    void onEvent(const Ark::Event& event) override {
-        if (event.type == Ark::EventType::Tap)
-            Ark::os.display.fillCircle(event.x, event.y, 4, TFT_WHITE);
-        if (event.type == Ark::EventType::Home) begin();
-    }
-};
-
-Ark::Desktop& Ark::desktop() {
-    static MyDesk desk;
-    return desk;
-}
-```
-
-В сборке нужна одна реализация `Ark::desktop()`. Она возвращает объект, который ядро использует по ссылке. Инициализируйте устройства и рисуйте в `begin()`, после запуска драйверов. Для периодических действий переопределите `void tick(uint32_t nowMs)`. Проверяйте время через `nowMs - previous >= interval` с беззнаковыми счётчиками. Такой код работает и после переполнения `millis()`.
-
-Ядро вызывает обработчики последовательно в задаче Arduino: сначала у модулей в порядке регистрации, затем у стола. Долгий `delay()` или ожидание в цикле задерживает касания и все последующие обработчики. Доступ к экрану лучше оставить столу.
-
-## Модули
-
-Пример: раз в минуту выводим доступную память. Сохраните в `src/modules/MemoryLog.h`:
-
-```cpp
-#pragma once
-#include <ArkOS.h>
-
-class MemoryLog final : public Ark::Module {
-public:
-    void onEvent(const Ark::Event& e) override {
-        if (e.type == Ark::EventType::Minute)
-            Serial.printf("Heap: %u\n", (unsigned)Ark::os.freeHeap());
-    }
-};
-```
-
-В `src/main.cpp` добавьте `#include "modules/MemoryLog.h"` и `static MemoryLog memoryLog;` на уровне файла. Внутри `setup()` перед `Ark::os.begin(...)` добавьте `Ark::os.attach(memoryLog);`. Для отключения удалите регистрацию. `attach()` возвращает `false` при повторной регистрации, после старта или если уже подключено восемь модулей. Все три обработчика `begin()`, `onEvent()` и `tick()` у модулей необязательны.
-
-## События `Ark::EventType`
-
-| Событие | Значение |
+| Member | Contract |
 |---|---|
-| `Down` | Начало касания, можно подсветить элемент |
-| `Tap` | Короткое нажатие завершено, можно выполнить действие |
-| `Cancel` | Палец ушёл в сторону или слишком долго удерживался; убрать подсветку |
-| `Home` | Нажата физическая кнопка BOOT |
-| `Minute` | Сменилась минута |
-| `WifiChanged` | Изменилось состояние Wi-Fi, проверьте `wifi.state()` |
-| `PingFinished` | Готов результат принятого запроса `wifi.ping()` |
-| `BluetoothChanged` | Включение, выключение или изменение состояния клиента SPP |
+| `bool os.attach(Module&)` | Register before startup. Rejects duplicates, late calls and more than eight modules. The caller owns the object |
+| `void os.begin(Desktop&)` | Initialize once, start modules in order, then start the desktop. Later calls return immediately |
+| `void os.loop()` | Service devices, dispatch events, call ticks and yield. Call repeatedly from Arduino `loop()` |
+| `os.display` | TFT_eSPI on 320 × 240 touch targets, M5GFX reference on 240 × 135 Stick. Use `ARK_SCREEN_W` and `ARK_SCREEN_H` |
+| `os.setBrightness(uint8_t duty)` / `os.brightness()` | Set or read 0–255. At 0, input and services still run |
+| `os.freeHeap()` / `os.uptimeMs()` | Available heap in bytes (`uint32_t`) and monotonic milliseconds since boot (`uint64_t`) |
 
-`event.x` и `event.y` для сенсора имеют диапазоны `0…319` и `0…239`. Начало координат — левый верхний угол. Состояния сервисов опрашиваются в главном цикле; несколько быстрых изменений могут объединиться в одно уведомление. При открытии окна считайте текущее состояние сразу.
+`Ark::Module` offers optional `begin()`, `onEvent(const Ark::Event&)` and `tick(uint32_t nowMs)` hooks. `Ark::Desktop` additionally requires `const char* name() const` and an implementation of `begin()`. Define `Ark::Desktop& Ark::desktop()` once. `ARKOS_VERSION` is the firmware version string.
 
-## Сервисы
+## Events
 
-Вызовы с префиксом `os.` предполагают, что в обработчике объявлена ссылка `auto& os = Ark::os;`.
+`Event` contains `EventType type` and signed 16-bit `x`, `y` in landscape coordinates. Top left is `(0, 0)`. Only use coordinates for touch events. Events are dispatched synchronously to modules, then to the desktop. Read service state in the handler.
 
-- `os.display` — уже настроенный `TFT_eSPI`. `width()` и `height()` возвращают размеры. Смена поворота дисплея потребует коррекции координат касаний.
-- `os.setBrightness(0…255)` и `os.brightness()` — ШИМ подсветки. При нуле сенсор продолжает работать.
-- `os.clock.timeStr(buf, sizeof buf)` — `HH:MM` (буфер от 6 байт); `dateStr` — `Sun, 27 Dec` (от 12 байт). В основе `clock.now()` — время сборки плюс прошедшие секунды. `os.uptimeMs()` — 64-битное время работы; `os.freeHeap()` — свободная куча в байтах.
+| `Ark::EventType` | Meaning |
+|---|---|
+| `Down` | First accepted position. Highlight the target |
+| `Tap` | Released after 12–2000 ms, with movement no greater than 18 pixels on either axis |
+| `SwipeLeft`, `SwipeRight` | Horizontal displacement at least 54 pixels and at least twice the vertical displacement, within 1000 ms |
+| `Cancel` | Other release, including a drag or long hold. Clear feedback without activating the target |
+| `Home` | BOOT falling edge or Stick A hold |
+| `Select`, `Next`, `Previous` | Stick A click, B click, B hold, respectively |
+| `Minute` | UTC minute changed, including a jump following clock synchronization |
+| `WifiChanged` | Station state changed |
+| `PingFinished` | Accepted ICMP request reached a terminal state |
+| `BluetoothChanged` | Enabled state or presence of a connected client changed |
+| `WeatherChanged` | Weather state changed. Read the latest value and UTC offset again |
 
-### Wi-Fi и ping
+The touch driver ignores new contact for 10 ms after a release. The shared keyboard accepts all 95 printable ASCII characters. It commits the initial target to avoid finger drift. A swipe on a key cancels the selection.
 
-Вызовите `os.wifi.connect(ssid, password)` с данными из интерфейса. Для открытой сети можно опустить пароль. Длина SSID — до 32 байт, пароля — до 64. Третий аргумент — тайм-аут в миллисекундах (по умолчанию 15000). `true` означает принятую попытку. При смене сети сначала вызовите `os.wifi.disconnect()`. Эта функция также выключает радио. Конфигурация станции хранится в RAM.
+## Wi-Fi and ping
 
-Вариант обработчика для автоматической проверки своего шлюза:
+`os.wifi.connect(ssid, password, timeoutMs)` starts an asynchronous 2.4 GHz station connection. Defaults: `password = nullptr`, `timeoutMs = 15000`. SSID length is 1–32 bytes and the password limit is 64 bytes. The network may impose stricter rules. A true result means the request started. Wait for `WifiChanged` and check `connected()` before using the IP address. The driver disables persistence and automatic reconnect.
 
-```cpp
-void onEvent(const Ark::Event& e) override {
-    auto& wifi = Ark::os.wifi;
-    if (e.type == Ark::EventType::WifiChanged && wifi.connected()) {
-        Serial.println(wifi.ip());
-        if (!wifi.ping(wifi.gateway(), 1000)) Serial.println("Ping not started");
-    }
-    if (e.type == Ark::EventType::PingFinished) {
-        if (wifi.pingState() == Ark::PingState::Reply)
-            Serial.printf("Gateway: %u ms\n", (unsigned)wifi.pingMs());
-        else Serial.println("No reply");
-    }
-}
+- `state()` returns `WifiState::Off`, `Connecting`, `Connected`, `Disconnected`, `Failed` or `TimedOut`. `disconnect()` also turns off the radio and requests cancellation of a pending ping.
+- `ip()`, `gateway()`, `ssid()` and `rssi()` return connection details, or empty addresses, an empty string and zero when offline.
+- `ping(IPAddress target, uint32_t timeoutMs = 1000)` accepts one unicast IPv4 echo request at a time, with timeout 1–10000 ms. For the gateway use `Ark::os.wifi.ping(Ark::os.wifi.gateway())`. Handle immediate rejection at the call site.
+- `pingState()` returns `Idle`, `Pending`, `Reply`, `Timeout`, `Cancelled` or `Error` in `Ark::PingState`. Read `pingMs()` only for `Reply`. Some gateways ignore ICMP even when internet access works.
+
+## Clock and weather
+
+`os.clock.now()` is a 32-bit epoch in seconds, independent of the local offset. Until system time is plausible, it advances the compilation date and time using uptime. `synced()` tests whether system time is at least 2024-01-01. It does not measure NTP accuracy or freshness. `offsetSeconds()` is signed and starts at zero. `timeStr(buf, n)` formats `HH:MM` into at least 6 bytes; `dateStr(buf, n)` produces e.g. `Sun, 27 Dec` (use 16 bytes).
+
+On connection, ArkOS requests UTC from `pool.ntp.org`, `time.cloudflare.com` and `time.google.com`. After synchronization it contacts [GeoJS](https://www.geojs.io/) for IP-derived coordinates and [Open-Meteo](https://open-meteo.com/) for current temperature, weather code and `timezone=auto`. These providers see the public IP address; Open-Meteo receives coordinates rounded to two decimal places. VPNs and mobile gateways can change the estimated location. The UTC offset is refreshed with the weather. The last value may be stale across a daylight-saving change or a move.
+
+To skip the GeoJS lookup, add both build flags to a derived environment. Use public example coordinates for shared builds. Fixed coordinates are embedded in the firmware and still sent to Open-Meteo.
+
+```ini
+[env:ma_fixed_location]
+extends = env:ma
+build_flags =
+    ${env:ma.build_flags}
+    -DARKOS_LATITUDE=52.52
+    -DARKOS_LONGITUDE=13.41
 ```
 
-`wifi.state()` возвращает `Off`, `Connecting`, `Connected`, `Disconnected`, `Failed` или `TimedOut`. После подключения доступны `ssid()`, `rssi()` (дБм), `ip()` и `gateway()`. `ping(IPAddress, timeoutMs)` отправляет один ICMP Echo на IPv4-адрес. Допускается один активный запрос с тайм-аутом 1…10000 мс. При `false` новый запрос не запущен. `pingState()` возвращает `Idle`, `Pending`, `Reply`, `Timeout`, `Cancelled` или `Error`; `pingMs()` имеет смысл только для `Reply`. При отключении Wi-Fi незавершённый запрос получит `Cancelled` после завершения задачи ICMP. Отсутствие ответа не доказывает потерю связи: роутер может блокировать ICMP.
+`os.weather.state()` returns `WeatherState::Offline`, `Syncing`, `Loading`, `Current` or `Failed`. `refresh()` schedules work when online and idle. The worker uses the ESP-IDF certificate bundle, rejects redirects, limits each body to 2047 bytes and uses a 7500 ms HTTP timeout. Time sync can wait 20 seconds. Normal refresh is every 30 minutes; errors retry after one minute.
 
-### Bluetooth Classic SPP
+`valid()` means at least one sample succeeded. Use `celsius()` and `conditions()` when valid, and `state()` to check freshness. `status()` describes the current operation. `summary(buf, n)` writes a display string with `Last:` for a cached sample or a status when no data exists. A 48-byte buffer is sufficient.
 
-`os.bluetooth.start("MyDesk")` запускает сервер последовательного порта. Имя по умолчанию — `ArkOS`. `enabled()` сообщает о запуске, `connected()` — о наличии клиента. `disconnect()` разрывает сеанс клиента, `stop()` останавливает сервер. Для обмена нужен клиент SPP. BLE и аудиопрофили в API не входят.
+## Bluetooth serial
 
-```cpp
-void tick(uint32_t) override {
-    auto& bt = Ark::os.bluetooth;
-    if (!bt.connected() || !bt.available()) return;
-    int byteRead = bt.read();  // -1, если очередь пуста
-    if (byteRead == '?') {
-        static const uint8_t reply[] = "ArkOS ready\r\n";
-        bt.write(reply, sizeof reply - 1);
-    }
-}
-```
+Call `os.bluetooth.start("ArkOS")` on demand. `transport()` identifies the backend. `enabled()` indicates the service is running; `connected()` indicates a client. `disconnect()` disconnects clients. `stop()` shuts down the service. ESP32 accepts a name up to 64 bytes; use 1–29 bytes for portability to S3.
 
-`write()` возвращает число байт, принятых в очередь драйвера. Отправляйте короткие сообщения, чтобы переполненная очередь не задерживала интерфейс. Сервер использует стандартные параметры `BluetoothSerial` Arduino-ESP32. Протокол приложения, проверку клиента и подтверждение опасных действий проектируйте отдельно. Не передавайте пароли и не исполняйте произвольные данные, пришедшие по SPP.
+| Chip | Client and transport |
+|---|---|
+| ESP32 | Classic Bluetooth SPP terminal |
+| ESP32-S3 | BLE client with Nordic UART Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
+
+For BLE, write to RX `6e400002-b5a3-f393-e0a9-e50e24dcca9e` and subscribe to notifications on TX `6e400003-b5a3-f393-e0a9-e50e24dcca9e`. The RX queue holds 256 bytes; excess input can be dropped. TX notifications use chunks of up to 20 bytes. `available()` reports buffered input, `read()` returns a byte or -1, and `write(const uint8_t*, size_t)` returns the number accepted. Handle short writes. `BluetoothChanged` does not signal individual bytes. Drain a bounded number in `tick()`.
+
+The example server has no application-level authentication. Keep it off when unused and avoid sending confidential data.
+
+## Audio
+
+| `os.audio` member | Behavior |
+|---|---|
+| `setVolume(int)` / `volume()` | Clamp to 0–100%, initially 30%. Zero stops an active tone. The classic DAC has four nonzero gain steps |
+| `beep(uint16_t hz = 880, uint16_t durationMs = 180)` | Start a tone at 150–5000 Hz for 1–5000 ms. Returns false for invalid parameters, mute, active monitoring or driver failure |
+| `monitor(bool enable)` | Start or stop microphone level sampling. Starting stops playback. Stop when leaving the view |
+| `listening()` / `level()` | Monitoring flag and smoothed peak-to-peak level 0–100. This is a relative indicator, not a calibrated dB measurement |
+| `inputName()` / `outputName()` | Board-specific device labels |
+
+The service samples level at intervals of at least 24 ms. The analog targets read 32 samples per batch; Stick requests 320 samples at 16 kHz. No microphone recordings are stored or uploaded by the app. See [Hardware](HARDWARE.md) before connecting audio modules.
