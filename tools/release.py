@@ -42,6 +42,9 @@ def check(config, env, version):
     blob = full.read_bytes()
     firmware = app.read_bytes()
     assert blob[0x10000:] == firmware == (build/'firmware.bin').read_bytes()
+    local_home = Path.home().as_posix().lower().encode('utf8')
+    if len(local_home) > 3:
+        assert local_home not in blob.lower().replace(b'\\', b'/'), f'Local path embedded in {env}'
     assert version.encode()+b'\0' in firmware, 'stale version'
     assert set(blob[0x9000:0xe000]) == {255}
     for pos, path in ((offset,build/'bootloader.bin'), (0x8000,build/'partitions.bin'),
