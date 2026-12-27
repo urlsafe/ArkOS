@@ -7,7 +7,7 @@ CYD Studio provides four ESP32 firmware emulators and three interactive MA previ
 ## Run the portable app
 
 1. Download [CYD-Studio-win64.zip](https://github.com/urlsafe/ArkOS/releases/download/0.4.0/CYD-Studio-win64.zip). Extract the entire directory including `_internal`, `firmware` and `source`. No Python installation or USB driver is needed.
-2. Run `CYD-Studio.exe`. By default QEMU boots Aurora on an ESP32-2432S028R with ILI9341. The UART tab shows boot progress. A slow PC may take considerably longer than the device clock indicates.
+2. Run `CYD-Studio.exe`. By default QEMU boots Aurora on an ESP32-2432S028R with ILI9341. The UART tab shows boot progress. Wait for the **Check** and **ArkOS** banners. A slow PC may take considerably longer than the device clock indicates. Press F2 three times on Check to skip diagnostics or twice on ArkOS to enter SafeMod. Allow 140 virtual ms plus a short release between presses. F5 resets the board.
 3. Choose **Открыть .bin** or drop a `.bin` onto the EXE in Explorer. Try `firmware/ArkOS-Installer-ili9341.bin` and choose **MinimalAurora** offline. The package contains Installer, standalone Aurora and MA for four classic profiles plus Minimal for the original ILI9341 CYD. Online installation requires a working network and NTP; test it on hardware.
 
 ## Choose a profile

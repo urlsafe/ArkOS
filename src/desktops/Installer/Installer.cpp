@@ -1,4 +1,5 @@
 #include <ArkOS.h>
+#include <Boot.h>
 #include <Recovery.h>
 #include "Store.h"
 #ifndef ARKOS_STICK
@@ -12,7 +13,7 @@ using Ark::EventType;
 using Ark::os;
 
 namespace {
-enum class Mode { Menu, Wifi, Wait, Fetch, Shop, Desktop };
+enum class Mode { Menu, Wifi, Wait, Fetch, Shop, Desktop, Alert };
 constexpr uint16_t white=0xffff, dim=0x9cf3, surface=0x18e3;
 #ifdef ARKOS_STICK
 constexpr int top=22, step=18;
@@ -39,6 +40,7 @@ class Installer final : public Ark::Desktop {
     Store store;
     Mode mode=Mode::Menu;
     bool installed=false, autoStart=false, pending=false, receiving=false;
+    bool checked=false;
     int focus=0, first=0, pressed=-1;
     uint32_t since=0;
     char request[25]{}, command[150]{};
@@ -96,9 +98,23 @@ class Installer final : public Ark::Desktop {
         draw(status);
         Serial.println("[installer] menu");
     }
+    void alert(bool runtime=true) {
+        stopShell();
+        mode=Mode::Alert; autoStart=receiving=pending=false;
+        const char* reason=runtime?warning():nullptr;
+        if (reason) {
+            char text[168];
+            snprintf(text,sizeof text,"Malicious code detected by firmware\n%s\nPossible unsafe behavior. Shell stopped. Press to return.",reason);
+            Ark::Boot::show(Ark::Boot::Screen::Warning,text);
+        } else {
+            Ark::Boot::show(Ark::Boot::Screen::DeskError,"Read more: Desktop failed. Check code and device requirements, or reinstall a compatible shell.\nError code: D02\nPress to return to Installer.");
+        }
+        since=millis();
+    }
     void launch(bool running=false) {
-        if (!running && (!store.load() || !startShell(store.buffer,store.size))) {
-            menu("Shell failed. Choose another"); return;
+        if (!running) {
+            if (!store.load()) { alert(false); return; }
+            if (!startShell(store.buffer,store.size)) { alert(); return; }
         }
         mode=Mode::Desktop; autoStart=receiving=false;
         Serial.printf("[installer] starting %s\n",active.id);
@@ -106,6 +122,7 @@ class Installer final : public Ark::Desktop {
     void save(const char* data, size_t size, const char* hash=nullptr) {
         if (!store.install(data,size,hash)) {
             if (hash) Serial.println("ARK:ERROR");
+            if (store.shellError) { alert(); return; }
             menu(store.error);
             return;
         }
@@ -211,9 +228,15 @@ class Installer final : public Ark::Desktop {
     }
 public:
     const char* name() const override { return "ArkOS-Installer"; }
+    bool check() override {
+        checked=true;
+        installed=store.load() && checkSource(store.buffer,store.size);
+        return installed || !store.size;
+    }
     void begin() override {
-        installed=store.load();
-        menu(installed?"Starting... tap or press B to stay":nullptr);
+        if (Ark::Boot::skipped()) installed=false;
+        else if (!checked) check();
+        menu(Ark::Boot::skipped()?"Check skipped. Auto-start off":installed?"Starting... tap or press B to stay":nullptr);
         autoStart=installed;
         since=millis();
     }
@@ -222,7 +245,8 @@ public:
         menu();
     }
     void tick(uint32_t now) override {
-        if (mode==Mode::Desktop) { if (!frame(now)) menu("Shell stopped. Check serial"); return; }
+        if (mode==Mode::Alert) { if (now-since>=8000) menu(); return; }
+        if (mode==Mode::Desktop) { if (!frame(now)) alert(); return; }
         if (mode==Mode::Menu) {
             if (receiving && now-since>=10000) { menu("USB timed out"); return; }
             usb();
@@ -235,7 +259,11 @@ public:
     }
     void onEvent(const Event& e) override {
         const auto t=e.type;
-        if (mode==Mode::Desktop) { if (!dispatch(e)) menu("Shell stopped. Check serial"); return; }
+        if (mode==Mode::Alert) {
+            if (t==EventType::Home || t==EventType::Tap || t==EventType::Select) menu();
+            return;
+        }
+        if (mode==Mode::Desktop) { if (!dispatch(e)) alert(); return; }
         if (mode==Mode::Fetch || receiving) return;
         if (mode==Mode::Wifi) {
             if (t==EventType::WifiChanged && os.wifi.connected()) { closeWifi(); return; }

@@ -37,6 +37,8 @@ public:
 class Desktop : public Module {
 public:
     virtual const char* name() const = 0;
+    // Validate saved state without starting the desktop. Native code is covered by the app digest.
+    virtual bool check() { return true; }
     void begin() override = 0;
 };
 
@@ -164,7 +166,7 @@ public:
     Bluetooth bluetooth;
 
     bool attach(Module& module);  // before begin(); caller owns the object
-    void begin(Desktop& desktop);
+    void begin(Desktop& desktop, bool diagnostics = false);
     void loop();
     void setBrightness(uint8_t duty);
     uint8_t brightness() const { return _brightness; }
@@ -172,6 +174,8 @@ public:
     uint64_t uptimeMs() const;
 
 private:
+    void startServices();
+    bool _checking = false;
     void dispatch(EventType type, int16_t x = 0, int16_t y = 0);
     static constexpr size_t MaxModules = 8;
     Module* _modules[MaxModules] = {};

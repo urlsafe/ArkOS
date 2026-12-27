@@ -10,6 +10,7 @@ struct Store {
     size_t size=0, limit=0;
     const Item* item=nullptr;
     const char* error=nullptr;
+    bool shellError=false;
     std::atomic<bool> done{false};
     bool start(const Item* selected);
     bool load();

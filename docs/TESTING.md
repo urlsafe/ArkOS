@@ -19,6 +19,8 @@ python tools/release.py
 
 Installer host tests exercise the real package parser, HTTP response handler and selection logic with simulated NVS, a digest fixture, button input and HTTP responses. They cover broken files, offline recovery, shop pagination, mirror fallback, failed writes and the USB timeout. Confirm the public shop separately by comparing its catalog and all packages to `python tools/desks.py` output in `.pio/desktops/`.
 
+The boot fixtures simulate a stalled check, button bounce and holds, timer wrap, invalid images, corrupt Lua, low resources, SafeMod, sensor setup, unknown IDs and failed writes. Check all button timings, the two I2C addresses, power behavior and the panel on physical hardware before relying on recovery in the field.
+
 ## Virtual boards
 
 On Windows x64, build the [Studio dependencies](../emulator/README.md#build-from-source) first. Install Pillow for pixel comparison and captures. Use an interactive Windows session for GUI tests.
@@ -29,6 +31,7 @@ python emulator/build.py --fetch
 python emulator/test_device.py -v
 python emulator/test_preview.py --out .pio/screenshots/preview
 python tools/test_boards.py
+python tools/test_cyd.py emulator dist/ArkOS-Installer-ili9341.bin --safe --out .pio/screenshots/safe
 python tools/test_panels.py
 python emulator/test_studio.py --out .pio/screenshots/gui
 ```
@@ -36,7 +39,8 @@ python emulator/test_studio.py --out .pio/screenshots/gui
 - `test_device.py` compares the C/Python structures, fills the input queue, crosses the mouse timer wrap and checks that rejected images cannot overwrite saved virtual flash.
 - `test_preview.py` switches among the MA profiles, uses both Stick buttons and a hold, opens the keyboard, simulates a Wi-Fi connection on S3 and returns to the classic selector. It must create no virtual flash.
 - `test_boards.py` launches 13 classic ESP32 images in separate QEMU processes. It runs the full keyboard scenario on ILI9341 Aurora and MA, checks six variants with swipes and Settings, and verifies brightness on Minimal. The four Installer scenarios test Wi-Fi navigation, offline setup, the real SHA-256 check over UART, a rejected update and a fresh QEMU process using the same flash. To isolate the default Installer run `python tools/test_boards.py arkos`.
-- `test_panels.py` compares Home, page two, the return swipe and Settings across matching desktops. It masks time and date. Run the full board matrix first.
+- `--safe` presses BOOT three times on Check and twice on ArkOS, then checks that the isolated view ignores Installer USB commands. The default Installer run also submits a busy loop and a syntax error and confirms the saved Aurora still starts.
+- `test_panels.py` compares the startup banners, Installer screens, Home, page two, the return swipe and Settings across matching desktops. It masks time and date. Run the full board matrix first.
 - `test_studio.py` drives the Tk GUI, verifies pixel transfer and touch timing, cancels a dragged key, saves a PNG, tests BOOT and reset, and loads the standalone Minimal application.
 
 ## Measuring responsiveness

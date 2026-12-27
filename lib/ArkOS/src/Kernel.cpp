@@ -1,4 +1,5 @@
 #include "ArkOS.h"
+#include "Boot.h"
 #ifdef ARKOS_STICK
 #include <M5Unified.h>
 #else
@@ -24,7 +25,7 @@ bool Kernel::attach(Module& module) {
     return true;
 }
 
-void Kernel::begin(Desktop& desktop) {
+void Kernel::begin(Desktop& desktop, bool diagnostics) {
     if (_desktop) return;
     _desktop = &desktop;
 #ifdef ARKOS_STICK
@@ -45,7 +46,6 @@ void Kernel::begin(Desktop& desktop) {
     display.setTextWrap(false);
 #endif
     Serial.begin(115200);
-    Serial.printf("\n[ark] ArkOS %s, desktop: %s\n", ARKOS_VERSION, desktop.name());
 
 #ifndef ARKOS_STICK
     ledcSetup(PWM_CH_BL, PWM_FREQ_BL, PWM_RES_BL);
@@ -65,12 +65,18 @@ void Kernel::begin(Desktop& desktop) {
     touch.begin();
     pinMode(PIN_BOOT_BTN, INPUT_PULLUP);
 #endif
+    setBrightness(255);
+    _checking = diagnostics;
+    if (_checking) Boot::start();
+    else startServices();
+}
+
+void Kernel::startServices() {
+    Serial.printf("\n[ark] ArkOS %s, desktop: %s\n", ARKOS_VERSION, _desktop->name());
     clock.begin();
     _minute = clock.now() / 60;
-    setBrightness(255);
-
     for (size_t i = 0; i < _count; ++i) _modules[i]->begin();
-    desktop.begin();
+    _desktop->begin();
 }
 
 void Kernel::dispatch(EventType type, int16_t x, int16_t y) {
@@ -81,6 +87,14 @@ void Kernel::dispatch(EventType type, int16_t x, int16_t y) {
 
 void Kernel::loop() {
     if (!_desktop) return;
+    if (_checking) {
+        if (Boot::poll(*_desktop)) {
+            _checking=false;
+            startServices();
+        }
+        delay(5);
+        return;
+    }
     wifi.poll(millis());
     if (wifi.state() != _lastWifi) {
         _lastWifi = wifi.state();

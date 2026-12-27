@@ -8,7 +8,7 @@ static StatusLog statusLog;
 
 void setup() {
     Ark::os.attach(statusLog);
-    Ark::os.begin(Ark::desktop());
+    Ark::os.begin(Ark::desktop(), true);
 }
 
 void loop() {

@@ -12,6 +12,8 @@ TouchEvent ArkTouch::poll(int16_t&,int16_t&) {return TouchEvent::None;}
 #include <mbedtls/sha256.h>
 #include <fstream>
 #include "Store.h"
+#include <Boot.h>
+#include <BootFixture.h>
 using namespace Ark;
 using std::string;
 static string readFile(const string& path) {
@@ -20,6 +22,52 @@ static string readFile(const string& path) {
     return {std::istreambuf_iterator<char>(in),{}};
 }
 static void tick(unsigned dt=110) { ms+=dt; os.loop(); }
+static void bootTests() {
+    using namespace Board;
+    auto step=[](unsigned dt=10) { ms+=dt; return Boot::poll(desktop()); };
+    auto clicks=[&](int n) {
+        for (int i=0;i<n;++i) {
+            button=true; assert(!step() && !step(40));
+            button=false; assert(!step() && !step(40));
+        }
+    };
+    auto ready=[&] {
+        Boot::start();
+        assert(!step() && !step() && !step() && !step(1250));
+    };
+    auto contains=[](const char* s) { return Serial.output.find(s)!=string::npos; };
+    ms=UINT32_MAX-100;
+    integrity=Image::Pending;
+    Boot::start(); assert(!step() && !step(5000));
+    button=true; assert(!step() && !step(90) && !step(100));
+    button=false; assert(!step() && !step(30));
+    assert(!Boot::skipped()); clicks(2); assert(Boot::skipped() && step(1600) && opens==0);
+    integrity=Image::Invalid; Boot::start(); assert(!step() && !step() && contains("K01"));
+    assert(!step(10000)); clicks(2); assert(contains("Safe mode"));
+    fault="test flash"; Boot::start(); assert(!step() && contains("Error code: 1")); fault=nullptr;
+    integrity=Image::Unavailable; Boot::start(); assert(!step() && !step() && contains("K02"));
+    integrity=Image::Valid;
+    savedBlob="-- ArkOS/2|test|Test|Guest\ninvalid syntax +";
+    ready(); assert(contains("D01") && !step(4100) && step(1550));
+    // Do not run untrusted code, even at the top level, during Check or SafeMod.
+    savedBlob="-- ArkOS/2|test|Test|Guest\nwhile true do end";
+    opens=closed=0; ready(); clicks(2); assert(contains("Safe mode"));
+    assert(!step(1000) && contains("Read-only") && opens==0 && writes==0);
+    load="CPU overload"; assert(!step(1100) && contains("S01")); load=nullptr;
+    assert(!step(3000) && contains("S01") && savedBlob.find("while true")!=string::npos);
+    savedBlob.clear(); connected=true;
+    for (int variant=0;variant<4;++variant) {
+        id=variant==0?0x42:variant==3?0x60:0x58; writeOK=variant!=1; writes=0;
+        ready(); assert(!step(1600) && contains("Module detected"));
+        if (variant<2) {
+            assert(!step(1100) && contains(variant==0?"M01":"M02"));
+            assert(writes==variant && step(3500) && !strcmp(Boot::sensor(),"None"));
+        } else assert(step(1100) && writes==1 && !strcmp(Boot::sensor(),variant==2?"BMP280":"BME280"));
+        assert(closed==opens);
+    }
+    connected=false; ready(); assert(step(1600));
+    puts("PASS: boot gestures, stalled verification, errors, read-only SafeMod, load alert and sensor registry");
+}
 static void task() { assert(queuedTask); queuedTask(taskArg); tick(); }
 static void send(EventType kind,int16_t x=0,int16_t y=0) { assert(Desk::dispatch({kind,x,y})); }
 static bool run(const string& source) {
@@ -38,6 +86,7 @@ int main(int argc,char** argv) {
         return 0;
     }
     shopIndex=readFile(".pio/host/shop/catalog.json");
+    bootTests();
     Desk::Catalog list{};
     assert(Desk::catalog(shopIndex.data(),shopIndex.size(),list));
     auto& d=os.display;
@@ -79,6 +128,11 @@ int main(int argc,char** argv) {
     }
     assert(run(head+"function draw() end function event() while true do end end"));
     assert(!Desk::dispatch({EventType::Select,0,0}));
+    assert(Desk::warning() && strstr(Desk::warning(),"Instruction"));
+    assert(!run(head+"for i=1,200 do io.open('test','w') end") && strstr(Desk::warning(),"File API"));
+    assert(!run(head+"function draw() broken() end function event() end") && !Desk::warning());
+    assert(run(head+"-- io.open in comments\nfunction draw() end function event() end") && !Desk::warning());
+    Desk::stopShell();
     savedBlob.clear();
 #ifdef ARKOS_STICK
     auto A=[] { M5.BtnA.click=true; tick(); };

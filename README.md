@@ -11,8 +11,10 @@ ArkOS is a small firmware core for CYD, ESP32-S3 and M5Stick. Flash it once, the
 ## Start with ArkOS-Installer
 
 1. Back up your board. Use [Web Serial](https://urlsafe.github.io/ArkOS/install.html) in desktop Chrome or Edge, or flash the matching full Installer image at `0x0`.
-2. Choose **Aurora** to connect to Wi-Fi and download the package, **MinimalAurora** for offline setup, or **Desktop shop** to browse the catalog. On Stick use B to move and A to select.
+2. Wait for **Check** and the **ArkOS** logo. Choose **Aurora** to download over Wi-Fi, **MinimalAurora** for offline setup, or **Desktop shop** to browse the catalog. On Stick use B to move and A to select.
 3. The saved desktop starts automatically after a short menu on subsequent boots. Open **Settings → Desktops** or hold A on Stick Home to switch. You can also [send a local file over USB](https://urlsafe.github.io/ArkOS/shop.html#transfer).
+
+**Recovery:** Press BOOT three times during **Check** to skip the remaining checks and suppress Installer auto-start for one boot. Press twice while **ArkOS** is visible for read-only **SafeMod**. Use A on Stick. [Startup, diagnostic codes and optional sensors](docs/INSTALLER.md#startup-and-safemod).
 
 Each `.adesk` contains readable Lua source. It draws the interface, handles input, keeps state and schedules its own updates. For example, [Ember](desktops/ember.adesk) implements a stopwatch entirely in the file. ArkOS supplies drawing primitives and system apps. Install only code you trust. The [shell guide](docs/INSTALLER.md) includes a working example, the Lua API and recovery instructions.
 

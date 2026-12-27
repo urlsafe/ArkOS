@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--minimal", action="store_true")
     parser.add_argument("--ma", action="store_true", help="Minimal Aurora (no splash)")
     parser.add_argument('--installer', action='store_true', help='exercise offline setup and USB package installation')
+    parser.add_argument('--safe', action='store_true', help='test Check bypass and SafeMod instead of starting the desktop')
     parser.add_argument("--st7789", action="store_true")
     parser.add_argument("--e32r28t", action="store_true")
     parser.add_argument("--typing", action="store_true", help="compare fast and slow typing via the display")
@@ -29,7 +30,7 @@ def main():
     # QEMU keeps the flash files open for the lifetime of its process. Keep the
     # device separate from any running emulator, including CYDEMU_STATE overrides.
     with tempfile.TemporaryDirectory(dir=args.out.resolve()) as state:
-        for restart in ([False, True] if args.installer else [False]):
+        for restart in ([False, True] if args.installer and not args.safe else [False]):
             worker = multiprocessing.get_context("spawn").Process(target=exercise, args=(args, state, restart))
             worker.start()
             worker.join()
@@ -64,6 +65,7 @@ def exercise(args, state, restart=False):
                 serial.extend(chunk)
                 print(chunk.decode(errors="replace"), end="", flush=True)
                 assert b'WDT_SYS_RESET' not in serial, 'guest watchdog reset during test'
+                assert not any(marker in serial for marker in (b'[boot] Panic', b'[boot] Kernel error', b'Guru Meditation Error')), 'guest startup failure'
             status = device.status()
             assert not status["exited"] and not status["resets"], status
             if predicate(status):
@@ -129,6 +131,28 @@ def exercise(args, state, restart=False):
         advance(200)
 
     version = json.loads((Path(__file__).resolve().parents[1]/'lib/ArkOS/library.json').read_text('utf8'))['version']
+    expect('[boot] Check')
+    if not restart:
+        check = shot('check')
+        assert set(check)=={0,255}
+    if args.safe:
+        for _ in range(3): boot_button()
+        expect('[boot] skipped')
+    expect('[boot] ArkOS')
+    if not restart:
+        ready = shot('arkos')
+        assert set(ready)=={0,255} and check!=ready
+    if args.safe:
+        for _ in range(2): boot_button()
+        expect('[boot] SafeMod')
+        expect('Read-only diagnostics')
+        shot('safe')
+        assert b'[installer]' not in serial and b'[ark]' not in serial
+        assert device.uart_write(b'ARK:BEGIN\n')==10
+        advance(500)
+        assert b'ARK:READY' not in serial and b'[status]' not in serial and b'[ui]' not in serial
+        print('Passed: triple BOOT, double BOOT and isolated SafeMod')
+        return
     if args.installer:
         expect(f'[ark] ArkOS {version}, desktop: ArkOS-Installer')
         expect('[installer] menu')
@@ -161,13 +185,13 @@ def exercise(args, state, restart=False):
             assert device.uart_write(cmd)==len(cmd)
             until(lambda s: reply.encode() in serial,reply,15)
             del serial[:serial.index(reply.encode())+len(reply)]
-        def install(key, corrupt=False):
-            data=(Path(__file__).resolve().parents[1]/'desktops'/(key+'.adesk')).read_bytes()
+        def install(key, corrupt=False, invalid=None):
+            data=invalid or (Path(__file__).resolve().parents[1]/'desktops'/(key+'.adesk')).read_bytes()
             send('ARK:BEGIN','ARK:READY')
             for i in range(0,len(data),64):
                 send('ARK:DATA:'+data[i:i+64].hex(),'ARK:ACK')
             send('ARK:END:'+('0'*64 if corrupt else hashlib.sha256(data).hexdigest()),
-                 'ARK:ERROR' if corrupt else 'ARK:SAVED')
+                 'ARK:ERROR' if corrupt or invalid else 'ARK:SAVED')
         reopen()
         if not args.smoke:
             install('ember')
@@ -194,6 +218,13 @@ def exercise(args, state, restart=False):
         install('ember',corrupt=True)
         expect('[installer] menu')
         shot('rejected')
+        if not args.smoke:
+            for code,screen in [(b'while true do end','Warning'),(b'bad syntax +','Desk Error')]:
+                install(None,invalid=b'-- ArkOS/2|bad|Bad|Test\n'+code)
+                expect('[boot] '+screen)
+                shot(screen.lower().replace(' ','-'))
+                boot_button()
+                expect('[installer] menu')
         return
     expect(f'[ark] ArkOS {version}, desktop: ' + ('Minimal' if args.minimal else 'MA' if args.ma else 'Aurora'))
     if args.minimal:

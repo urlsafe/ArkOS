@@ -47,6 +47,12 @@ Installer and native MA use M5Unified and M5GFX in landscape at 240 × 135. Inst
 
 For battery power on Plus2, hold C for over two seconds. For StickS3 download mode, connect USB and hold power until the green LED blinks, then release. Verify the board's power mode before supplying external power through EXT_5V or Grove.
 
+## Optional I2C sensors
+
+Connect a BMP280 or BME280 before reset. Use 3.3 V logic, common ground and pull-ups to 3.3 V. Reserve GPIO **27 SDA / 22 SCL** on CYD and E32R28T or **41 SDA / 42 SCL** on the external SPI S3 profile. Check pin availability on the exact board. Stick uses M5Unified's external I2C bus. Ensure external power is available; ArkOS leaves the M5 external power setting off. Disconnect incompatible devices from those pins.
+
+After the SafeMod selection window the driver probes `0x76` and `0x77` at 100 kHz. It reads chip ID register `0xD0` and accepts `0x58` (BMP280) or `0x60` (BME280). It writes `0x27` to `ctrl_meas` and checks the readback for temperature and pressure at 1× oversampling in normal mode. Unknown IDs receive no configuration. `ark.info('sensor')` reports the last successful name. This release uses the internet for weather. The sensor setup does not change the forecast source. There is no hot-plug scan. Sensor wiring and operation still require hardware tests.
+
 ## Flash layout
 
 | Component | Classic ESP32 | ESP32-S3 |

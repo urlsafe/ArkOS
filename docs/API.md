@@ -7,13 +7,15 @@ Include `<ArkOS.h>`. The public declarations are in [ArkOS.h](../lib/ArkOS/src/A
 | Member | Contract |
 |---|---|
 | `bool os.attach(Module&)` | Register before startup. Rejects duplicates, late calls and more than eight modules. The caller owns the object |
-| `void os.begin(Desktop&)` | Initialize once, start modules in order, then start the desktop. Later calls return immediately |
+| `void os.begin(Desktop&, bool diagnostics = false)` | Initialize once. Firmware passes `true` to run [boot diagnostics](INSTALLER.md#startup-and-safemod) in `loop()` before starting modules and the desktop. The single-argument form starts services immediately for native previews and tests. |
 | `void os.loop()` | Service devices, dispatch events, call ticks and yield. Call repeatedly from Arduino `loop()` |
 | `os.display` | TFT_eSPI on 320 × 240 touch targets, M5GFX reference on 240 × 135 Stick. Use `ARK_SCREEN_W` and `ARK_SCREEN_H` |
 | `os.setBrightness(uint8_t duty)` / `os.brightness()` | Set or read 0–255. At 0, input and services still run |
 | `os.freeHeap()` / `os.uptimeMs()` | Available heap in bytes (`uint32_t`) and monotonic milliseconds since boot (`uint64_t`) |
 
 `Ark::Module` offers optional `begin()`, `onEvent(const Ark::Event&)` and `tick(uint32_t nowMs)` hooks. `Ark::Desktop` additionally requires `const char* name() const` and an implementation of `begin()`. Define `Ark::Desktop& Ark::desktop()` once. `ARKOS_VERSION` is the firmware version string.
+
+With diagnostics enabled, `Desktop::check()` runs before any module starts. Use this hook only for short, read-only validation. It defaults to `true`. Installer uses it to disable automatic launch after a bad saved header or syntax error. Native code can include `<Boot.h>` and read `Ark::Boot::skipped()` and `Ark::Boot::sensor()`.
 
 ## Events
 

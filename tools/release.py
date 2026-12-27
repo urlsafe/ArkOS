@@ -61,6 +61,7 @@ def check(config, env, version):
     nm = packages/('toolchain-xtensa-'+chip)/'bin'/('xtensa-'+chip+'-elf-nm'+('.exe' if os.name=='nt' else ''))
     symbols = subprocess.check_output([nm,'-C',build/'firmware.elf'],text=True,errors='replace')
     stick = 'stick' in env
+    assert 'Ark::Boot::poll(' in symbols and b'Safe mode is loading' in firmware and b'Error code: K01' in firmware
     assert ('Aurora::begin()' in symbols) == ('ark_font_m11' in symbols) == (desktop=='Aurora')
     assert ('lua_newstate' in symbols) == (desktop=='Installer')
     if desktop=='Installer':

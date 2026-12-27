@@ -64,6 +64,7 @@ bool Store::start(const Item* selected) {
 }
 
 bool Store::load() {
+    size=0;
     Preferences nv;
     if (!nv.begin("arkdesk",true,"desks")) return false;
     size=nv.getBytesLength("active");
@@ -73,6 +74,7 @@ bool Store::load() {
 }
 
 bool Store::install(const char* data, size_t count, const char* usbHash) {
+    shellError=false;
     Profile next{};
     error="Invalid .adesk";
     if (!parse(data,count,next)) return false;
@@ -85,7 +87,7 @@ bool Store::install(const char* data, size_t count, const char* usbHash) {
     }
     // Compile, run top level and draw the first frame before replacing the saved source.
     error="Shell failed. Check serial log";
-    if (!startShell(data,count)) return false;
+    if (!startShell(data,count)) { shellError=true; return false; }
     error="Cannot save to flash";
     Preferences nv;
     if (!nv.begin("arkdesk",false,"desks")) { stopShell(); return false; }

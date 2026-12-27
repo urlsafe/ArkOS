@@ -9,7 +9,26 @@ The board runs the code locally. ArkOS owns the hardware, network services and s
 1. Identify the [board, panel and flash size](HARDWARE.md). Back up the board. Installer needs a dedicated partition, so use the full image for the first installation. The 16 MB S3 profile assumes external SPI ILI9341 and XPT2046 modules.
 2. Close serial monitors and connect a data cable. Open [Install ArkOS](https://urlsafe.github.io/ArkOS/install.html) over HTTPS in desktop Chrome or Edge. Select your exact board, confirm the backup, choose **Connect & flash**, select the USB port and confirm installation in ESP Web Tools. Keep power connected until it finishes.
 3. If the ROM does not respond, hold BOOT while tapping EN and release BOOT when connected. Use the [vendor procedure for Stick](HARDWARE.md#m5stick-with-8-mb-flash). Alternatively download the matching full Installer `.bin` and [flash it at 0x0](HARDWARE.md#back-up-and-flash). Never write a Lua file to a flash offset.
-4. Close the dialog and restart. Look for **ArkOS-Installer** on the screen or `[installer] menu` at 115200 baud. Standalone Aurora, MA and Minimal images boot directly to their own UI.
+4. Close the dialog and restart. After the two startup banners look for **ArkOS-Installer** or `[installer] menu` at 115200 baud. Standalone images start their own UI after diagnostics.
+
+## Startup and SafeMod
+
+All 20 firmware targets start with white Hobbes lettering on black. Use **BOOT** on a touch board or **A** on a Stick. Release between presses and keep successive presses within 750 ms. Wait until you see the banner before pressing; holding BOOT through reset can enter the ROM downloader.
+
+1. **Check** (at least 1.2 s): ArkOS checks the CPU information, flash capacity, heap integrity, display geometry and Installer partition, verifies the running application with ESP-IDF and checks the stored source header and Lua syntax. No Lua statements run here. A blank desktop slot is normal. Press **three times** if verification stalls. This skips remaining preflight work, external sensor configuration and Installer auto-start for this boot. It leaves the saved file intact. A flash read already in progress can finish in the background.
+2. **ArkOS** (1.5 s): press **twice** to enter **SafeMod**. Otherwise ArkOS checks the [optional sensor bus](HARDWARE.md#optional-i2c-sensors), starts the system services and registered modules, then opens Installer or the compiled desktop.
+3. **SafeMod** stays in a native read-only diagnostic view until reset. It shows the version and free memory. It never launches the saved shell, Installer, USB receiver, network services or optional drivers, and does not mount an SD card or save any files. Reset to leave. To replace a bad shell, triple-press during Check on the next boot and select MinimalAurora.
+
+| Screen / code | What to do |
+|---|---|
+| Oops / K01, K02 | Image verification failed or could not run. Back up the board and flash the matching full image. |
+| Panic / 1 | Follow the hardware details on the screen or UART. Check board profile, flash, display and memory. |
+| Desk Error / D01, D02 | Saved validation or runtime failure. Check the shell source, device requirements and serial log. Replace the desktop through Installer. |
+| Warning | A shell exceeded a resource budget or failed after requesting a blocked file API. Review the reported reason. Bugs can trigger this heuristic. |
+| Destroyed / S01 | SafeMod detected low free heap, repeated CPU starvation or a delayed loop. Reset into SafeMod, check power and reinstall trusted firmware if it recurs. This does not establish physical damage. |
+| Setting up / Setting error M01, M02 | A sensor answered. The ID was unknown or setup failed. Check wiring and compatibility. Boot continues. |
+
+At a kernel or hardware fault, press twice for SafeMod. Confirmed faults stop normal boot. At a runtime alert, tap, press BOOT or A, or wait eight seconds to return to Installer. The firmware can only display errors once the ROM, bootloader and display have started. It cannot recover a hard CPU lockup via a button sequence, test every physical peripheral, measure voltage spikes or count external SD card writes. Use a serial monitor if the display stays dark.
 
 ## Choose and switch desktops
 
@@ -92,7 +111,7 @@ Touch events: `down`, `tap`, `cancel`, `left`, `right`, `home` (BOOT). Use `x,y`
 | `ark.circle(x,y,radius,rgb)` | Filled circle, centered at `x,y`. |
 | `ark.line(x1,y1,x2,y2,rgb)` | Single-pixel line between two points. |
 | `ark.text(x,y,value,rgb[,scale])` | Top-left aligned, transparent background, 6 × 8 cells at scale 1. Scales 1–4. Up to 96 bytes. Printable ASCII; other bytes become `?`. Labels clip on the right. Erase the old area before writing a shorter label. |
-| `ark.info(key)` | `time`, `date`, `weather` return strings. `uptime` (seconds), `heap` (free bytes) and `volume` (percent) return integers. `wifi`, `bluetooth` and `synced` report connection, enabled radio and clock sync as booleans. |
+| `ark.info(key)` | `time`, `date`, `weather` return strings. `sensor` returns the last configured module name or `None`. `uptime` (seconds), `heap` (free bytes) and `volume` (percent) return integers. `wifi`, `bluetooth` and `synced` report connection, enabled radio and clock sync as booleans. |
 | `ark.open(id)` | Request `apps`, `settings`, `wifi`, `bluetooth`, `speaker`, `mic`, `weather`, `about` or `installer` from a user event or timer. The last request runs after the callback returns. |
 | `ark.after(ms)` | Replace the shell's one pending timer. Use 1–60,000 ms (minimum actual delay 16 ms), or zero to cancel. Timers pause while system apps own the screen; overdue work runs on return. |
 | `ark.trace(label)` | Print a short `[ui]` marker at 115200 baud. Use up to 40 ASCII letters, digits, spaces, dots, hyphens or underscores. |

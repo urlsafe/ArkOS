@@ -27,10 +27,10 @@ PlatformIO writes generated objects and downloaded libraries to `.pio/`. The rel
 ## From reset to Home
 
 1. The ROM loads the bootloader. The bootloader reads the partition table and transfers control to the selected application. The [flash map](HARDWARE.md#flash-layout) differs by chip.
-2. Arduino calls `setup()`. It attaches `StatusLog` and calls `Ark::os.begin(Ark::desktop())`. The selected factory returns a static object. Installer links native app views from `SystemApps.cpp` or `MA/Stick.cpp`. The native Aurora desktop and its assets are excluded.
-3. [Kernel.cpp](../lib/ArkOS/src/Kernel.cpp) sets up M5Unified on Stick, including the Plus2 power latch. Touch builds initialize LEDC, TFT_eSPI, landscape color order, XPT2046 and BOOT. The kernel opens serial at 115200, initializes the clock and sets brightness to 255.
-4. The kernel calls each registered module's `begin()` in registration order, then the desktop's `begin()`. [Installer](../src/desktops/Installer/Installer.cpp) checks the saved header and shows its menu. After 1.6 seconds [Shell.cpp](../src/desktops/Installer/Shell.cpp) creates a fresh Lua state, registers `ark`, loads source in text mode and calls `draw()`. The shell receives events and one-shot timers until it opens a native view or exits.
-5. Arduino repeatedly calls `loop()`, which delegates to `Ark::os.loop()`. No desktop owns an infinite loop.
+2. Arduino calls `setup()`. It attaches `StatusLog` and calls `Ark::os.begin(Ark::desktop(), true)`. The selected factory returns a static object. Installer links native app views from `SystemApps.cpp` or `MA/Stick.cpp`. The native Aurora desktop and its assets are excluded.
+3. [Kernel.cpp](../lib/ArkOS/src/Kernel.cpp) sets up M5Unified on Stick, including the Plus2 power latch. Touch builds initialize LEDC, TFT_eSPI, landscape color order, XPT2046 and BOOT. The kernel opens serial at 115200 and turns on the backlight.
+4. Arduino calls `Ark::os.loop()` repeatedly. [Boot.cpp](../lib/ArkOS/src/Boot.cpp) owns the loop until startup completes. [BootBoard.cpp](../lib/ArkOS/src/BootBoard.cpp) checks the board and delegates digest verification to a FreeRTOS task. Installer's `check()` parses the saved source without executing it. [SafeMod](INSTALLER.md#startup-and-safemod) stays in its own loop, monitoring memory, idle hooks and response time. Normal boot probes optional I2C sensors after the ArkOS banner.
+5. The kernel initializes the clock, calls each registered module's `begin()` in registration order, then the desktop's `begin()`. [Installer](../src/desktops/Installer/Installer.cpp) shows its menu. After 1.6 seconds [Shell.cpp](../src/desktops/Installer/Shell.cpp) creates a fresh Lua state, registers `ark`, loads source in text mode and calls `draw()`. The shell receives events and one-shot timers until it opens a native view or exits.
 
 ## One loop iteration
 

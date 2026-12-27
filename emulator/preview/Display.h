@@ -1,6 +1,6 @@
 #pragma once
 // Windows raster surface for the host build of ArkOS MA. GPL-2.0-or-later.
-constexpr int MC_DATUM=1, ML_DATUM=2, TFT_BLACK=0;
+constexpr int MC_DATUM=1, ML_DATUM=2, TL_DATUM=0, TFT_BLACK=0;
 class PreviewDisplay {
     int color=0xffff, size=1, datum=0;
 public:

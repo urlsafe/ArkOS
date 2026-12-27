@@ -1,4 +1,5 @@
 #include "Package.h"
+#include <Boot.h>
 #include <stdlib.h>
 extern "C" {
 #include <lua.h>
@@ -18,11 +19,12 @@ struct Machine {
     size_t heap=0;
     int steps=0, calls=0, pixels=0, request=-1;
     uint32_t next=0;
-    bool timer=false, inApp=false, initializing=false;
+    bool timer=false, inApp=false, initializing=false, fileAccess=false;
     const Ark::Event* event=nullptr;
     const char* source=nullptr;
     size_t size=0;
 } vm;
+const char* violation=nullptr;
 
 void* allocate(void*,void* p,size_t before,size_t after) {
     if (!p) before=0; // Lua passes the type tag for a new allocation.
@@ -33,7 +35,10 @@ void* allocate(void*,void* p,size_t before,size_t after) {
     return block;
 }
 void limit(lua_State* L,lua_Debug*) {
-    if (--vm.steps<=0) luaL_error(L,"instruction limit");
+    if (--vm.steps<=0) {
+        violation="Instruction limit exceeded.";
+        luaL_error(L,"instruction limit");
+    }
 }
 int number(lua_State* L,int arg,int maxValue) {
     int n=luaL_checkinteger(L,arg);
@@ -45,7 +50,10 @@ uint16_t color(lua_State* L,int arg) {
     return ((rgb>>8)&0xf800)|((rgb>>5)&0x7e0)|((rgb>>3)&31);
 }
 void charge(lua_State* L,int pixels) {
-    if (--vm.calls<0 || (vm.pixels-=pixels)<0) luaL_error(L,"drawing limit");
+    if (--vm.calls<0 || (vm.pixels-=pixels)<0) {
+        violation="Display workload limit exceeded.";
+        luaL_error(L,"drawing limit");
+    }
 }
 int clear(lua_State* L) {
     charge(L,width*height);
@@ -100,7 +108,7 @@ int text(lua_State* L) {
     return 0;
 }
 int info(lua_State* L) {
-    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced",nullptr};
+    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced","sensor",nullptr};
     char buf[64];
     switch (luaL_checkoption(L,1,nullptr,keys)) {
         case 0: os.clock.timeStr(buf,sizeof buf); break;
@@ -112,6 +120,7 @@ int info(lua_State* L) {
         case 6: lua_pushboolean(L,os.bluetooth.enabled()); return 1;
         case 7: lua_pushinteger(L,os.audio.volume()); return 1;
         case 8: lua_pushboolean(L,os.clock.synced()); return 1;
+        case 9: lua_pushstring(L,Ark::Boot::sensor()); return 1;
     }
     lua_pushstring(L,buf); return 1;
 }
@@ -134,6 +143,15 @@ int trace(lua_State* L) {
     charge(L,width*height/2);
     Serial.printf("[ui] %s\n",s); return 0;
 }
+int missing(lua_State* L) {
+    // Observe unavailable file APIs without ever providing a file handle.
+    if (lua_type(L,2)==LUA_TSTRING) {
+        const char* key=lua_tostring(L,2);
+        if (!strcmp(key,"io") || !strcmp(key,"fs") || !strcmp(key,"file") || !strcmp(key,"lfs"))
+            vm.fileAccess=true;
+    }
+    return 0;
+}
 int init(lua_State* L) {
     static const luaL_Reg api[]={{"clear",clear},{"rect",rect},{"line",line},{"circle",circle},
         {"text",text},{"info",info},{"open",open},{"after",after},{"trace",trace},{nullptr,nullptr}};
@@ -142,6 +160,10 @@ int init(lua_State* L) {
     lua_pushinteger(L,height); lua_setfield(L,-2,"h");
     lua_pushboolean(L,width==240); lua_setfield(L,-2,"stick");
     lua_setglobal(L,"ark");
+    lua_pushglobaltable(L);
+    lua_newtable(L);
+    lua_pushcfunction(L,missing); lua_setfield(L,-2,"__index");
+    lua_setmetatable(L,-2); lua_pop(L,1);
     if (luaL_loadbufferx(L,vm.source,vm.size,"@desktop.adesk","t")!=LUA_OK) return lua_error(L);
     lua_call(L,0,0);
     lua_getglobal(L,"event"); luaL_checktype(L,-1,LUA_TFUNCTION); lua_pop(L,1);
@@ -161,10 +183,14 @@ bool call(lua_CFunction entry) {
     lua_State* L=vm.L;
     if (!L) return false;
     vm.steps=120; vm.calls=512; vm.pixels=width*height*5; vm.request=-1;
+    vm.fileAccess=false;
     lua_sethook(L,limit,LUA_MASKCOUNT,500);
     // Include API registration, argument construction and result handling in the protected call.
     lua_pushcfunction(L,entry);
-    if (lua_pcall(L,0,0,0)!=LUA_OK) {
+    int result=lua_pcall(L,0,0,0);
+    if (result!=LUA_OK) {
+        if (result==LUA_ERRMEM) violation="Lua memory exhausted.";
+        if (!violation && vm.fileAccess) violation="File API access blocked.";
         const char* why=lua_type(L,-1)==LUA_TSTRING?lua_tostring(L,-1):"runtime error";
         Serial.printf("[shell] %.110s\n",why);
         stopShell(); return false;
@@ -179,8 +205,18 @@ void stopShell() {
     if (vm.L) lua_close(vm.L);
     vm=Machine{};
 }
+const char* warning() { return violation; }
+bool checkSource(const char* data,size_t size) {
+    // Parsing never calls the chunk or installs an API. SafeMod can still be selected.
+    stopShell();
+    vm.L=lua_newstate(allocate,nullptr);
+    bool ok=vm.L && luaL_loadbufferx(vm.L,data,size,"@desktop.adesk","t")==LUA_OK;
+    stopShell();
+    return ok;
+}
 bool startShell(const char* data,size_t size) {
     stopShell();
+    violation=nullptr;
     vm.L=lua_newstate(allocate,nullptr);
     vm.source=data; vm.size=size; vm.initializing=true;
     bool ok=call(init);
