@@ -67,7 +67,7 @@ def check(config, env, version):
         assert b'desks\0' in (build/'partitions.bin').read_bytes()
         assert b'-- ArkOS/2|minimalaurora|' in firmware and b'-- ArkOS/2|aurora|' not in firmware
     assert ('Minimal::begin()' in symbols) == (desktop=='Minimal')
-    assert (' MA::begin()' in symbols) == (desktop=='MA' and not stick)
+    assert ('::MA::begin()' in symbols) == (desktop=='MA' and not stick)
     assert ('StickMA::begin()' in symbols) == stick
     assert (b'ArkOS-Installer' in firmware) == (desktop=='Installer')
     assert 'Ark::Weather::poll' in symbols and '_binary_x509_crt_bundle_start' in symbols
