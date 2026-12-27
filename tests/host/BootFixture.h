@@ -4,12 +4,12 @@ namespace Ark { namespace Board {
 inline bool button=false, connected=false, writeOK=true;
 inline const char *fault=nullptr, *load=nullptr;
 inline Image integrity=Image::Valid;
-inline int writes=0, opens=0, closed=0;
+inline int writes=0, opens=0, closed=0, checks=0;
 inline uint8_t id=0x58;
 #ifdef ARKOS_BOOT_FIXTURE_IMPL
 bool pressed() { return button; }
 const char* hardwareError() { return fault; }
-void verifyImage() {}
+void verifyImage() { ++checks; }
 Image image() { return integrity; }
 void watch() {}
 const char* overload() { return load; }

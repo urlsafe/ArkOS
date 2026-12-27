@@ -13,7 +13,7 @@ The board runs the code locally. ArkOS owns the hardware, network services and s
 
 ## Startup and SafeMod
 
-All 20 firmware targets start with white Hobbes lettering on black. Use **BOOT** on a touch board or **A** on a Stick. Release between presses and keep successive presses within 750 ms. Wait until you see the banner before pressing; holding BOOT through reset can enter the ROM downloader.
+All 20 firmware targets start with white Hobbes lettering on black. Use **BOOT** on a touch board or **A** on a Stick. Release between presses and keep successive presses within 750 ms. For early recovery, start pressing as soon as Check appears. ArkOS reserves the first 600 ms for input before accessing flash. Holding BOOT through reset can enter the ROM downloader.
 
 1. **Check** (at least 1.2 s): ArkOS checks the CPU information, flash capacity, heap integrity, display geometry and Installer partition, verifies the running application with ESP-IDF and checks the stored source header and Lua syntax. No Lua statements run here. A blank desktop slot is normal. Press **three times** if verification stalls. This skips remaining preflight work, external sensor configuration and Installer auto-start for this boot. It leaves the saved file intact. A flash read already in progress can finish in the background.
 2. **ArkOS** (1.5 s): press **twice** to enter **SafeMod**. Otherwise ArkOS checks the [optional sensor bus](HARDWARE.md#optional-i2c-sensors), starts the system services and registered modules, then opens Installer or the compiled desktop.
@@ -21,7 +21,7 @@ All 20 firmware targets start with white Hobbes lettering on black. Use **BOOT**
 
 | Screen / code | What to do |
 |---|---|
-| Oops / K01, K02 | Image verification failed or could not run. Back up the board and flash the matching full image. |
+| Ops / K01, K02 | Image verification failed or could not run. Back up the board and flash the matching full image. |
 | Panic / 1 | Follow the hardware details on the screen or UART. Check board profile, flash, display and memory. |
 | Desk Error / D01, D02 | Saved validation or runtime failure. Check the shell source, device requirements and serial log. Replace the desktop through Installer. |
 | Warning | A shell exceeded a resource budget or failed after requesting a blocked file API. Review the reported reason. Bugs can trigger this heuristic. |

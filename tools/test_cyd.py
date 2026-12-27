@@ -66,6 +66,8 @@ def exercise(args, state, restart=False):
                 print(chunk.decode(errors="replace"), end="", flush=True)
                 assert b'WDT_SYS_RESET' not in serial, 'guest watchdog reset during test'
                 assert not any(marker in serial for marker in (b'[boot] Panic', b'[boot] Kernel error', b'Guru Meditation Error')), 'guest startup failure'
+                if args.safe:
+                    assert b'[ark]' not in serial and b'[boot] Destroyed' not in serial, 'SafeMod unavailable'
             status = device.status()
             assert not status["exited"] and not status["resets"], status
             if predicate(status):
@@ -149,7 +151,7 @@ def exercise(args, state, restart=False):
         shot('safe')
         assert b'[installer]' not in serial and b'[ark]' not in serial
         assert device.uart_write(b'ARK:BEGIN\n')==10
-        advance(500)
+        advance(3500)  # include three idle-hook samples
         assert b'ARK:READY' not in serial and b'[status]' not in serial and b'[ui]' not in serial
         print('Passed: triple BOOT, double BOOT and isolated SafeMod')
         return

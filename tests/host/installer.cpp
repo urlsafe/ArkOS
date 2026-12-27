@@ -33,19 +33,21 @@ static void bootTests() {
     };
     auto ready=[&] {
         Boot::start();
-        assert(!step() && !step() && !step() && !step(1250));
+        assert(!step(600) && !step() && !step() && !step(610));
     };
     auto contains=[](const char* s) { return Serial.output.find(s)!=string::npos; };
     ms=UINT32_MAX-100;
+    Boot::start(); assert(!step(500)); clicks(3);
+    assert(Boot::skipped() && step(1600) && !checks && !opens);
     integrity=Image::Pending;
-    Boot::start(); assert(!step() && !step(5000));
+    Boot::start(); assert(!step(600) && !step(5000) && checks==1);
     button=true; assert(!step() && !step(90) && !step(100));
     button=false; assert(!step() && !step(30));
     assert(!Boot::skipped()); clicks(2); assert(Boot::skipped() && step(1600) && opens==0);
-    integrity=Image::Invalid; Boot::start(); assert(!step() && !step() && contains("K01"));
+    integrity=Image::Invalid; Boot::start(); assert(!step(600) && !step() && contains("K01"));
     assert(!step(10000)); clicks(2); assert(contains("Safe mode"));
-    fault="test flash"; Boot::start(); assert(!step() && contains("Error code: 1")); fault=nullptr;
-    integrity=Image::Unavailable; Boot::start(); assert(!step() && !step() && contains("K02"));
+    fault="test flash"; Boot::start(); assert(!step(600) && contains("Error code: 1")); fault=nullptr;
+    integrity=Image::Unavailable; Boot::start(); assert(!step(600) && !step() && contains("K02"));
     integrity=Image::Valid;
     savedBlob="-- ArkOS/2|test|Test|Guest\ninvalid syntax +";
     ready(); assert(contains("D01") && !step(4100) && step(1550));

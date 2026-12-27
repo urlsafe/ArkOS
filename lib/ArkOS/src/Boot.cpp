@@ -163,8 +163,12 @@ bool poll(Desktop& desktop) {
         case Screen::Check:
             if (presses>=3) {
                 bypass=true; Serial.println("[boot] skipped"); enter(Screen::Ready);
-            } else if (step==Step::Done && elapsed>=1200 && !presses && !raw) enter(Screen::Ready);
-            else check(desktop);
+            } else if (!presses && !raw && !down) {
+                // Flash verification can briefly delay the loop. Allow an early recovery
+                // gesture first, and never start another check in the middle of a click.
+                if (step==Step::Done && elapsed>=1200) enter(Screen::Ready);
+                else if (elapsed>=600) check(desktop);
+            }
             break;
         case Screen::KernelError: case Screen::Panic:
             if (presses>=2) safe();
