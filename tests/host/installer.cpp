@@ -88,8 +88,8 @@ static void appTests() {
     const auto original=savedBlob;
     assert(!apps.active());
     const auto ma=readFile("desktops/minimalaurora.adesk");
-    const auto calc=readFile(".pio/host/apps/calculator.apa");
-    shopIndex=readFile(".pio/host/apps/catalog.json");
+    const auto calc=readFile(".pio/host/arkstore/calculator.apa");
+    shopIndex=readFile(".pio/host/arkstore/catalog.json");
     Desk::Catalog catalog{};
     assert(Desk::catalog(shopIndex.data(),shopIndex.size(),catalog,true));
     auto& item=*catalog.find("calculator");

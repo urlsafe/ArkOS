@@ -43,7 +43,7 @@ def main():
         run(target,*(sys.argv[1:] if name=='services' else []))
     apps=ROOT/'lib/ArkApps/src'
     desks.build(OUT/'shop')
-    desks.build(OUT/'apps',apps=True)
+    desks.build(OUT/'arkstore',apps=True)
     data=(OUT/'shop/minimalaurora.adesk').read_bytes()
     (OUT/'Recovery.h').write_text('static const char recovery[] = {'+','.join(map(str,data))+',0};\n')
     installer=ROOT/'src/desktops/Installer'
@@ -60,7 +60,7 @@ def main():
         run(*cpp,'-DARKOS_INSTALLER',*ui,FAKES/'installer.cpp',*installer.glob('*.cpp'),*platform,'-o',target)
         run(target)
         run(target,*sorted((ROOT/'apps').glob('*.apa')))
-    target=OUT/('apps'+suffix)
+    target=OUT/('test-apps'+suffix)
     run(*cpp,*ui,FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',*objects,'-o',target)
     run(target)
     for stick in ['ARKOS_PLUS2','ARKOS_STICKS3']:
