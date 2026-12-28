@@ -12,6 +12,7 @@ TouchEvent ArkTouch::poll(int16_t&,int16_t&) {return TouchEvent::None;}
 #include <mbedtls/sha256.h>
 #include <fstream>
 #include "Store.h"
+#include "Launcher.h"
 #include <Boot.h>
 #include <BootFixture.h>
 using namespace Ark;
@@ -80,10 +81,140 @@ static bool run(const string& source) {
     for (int i=0;i<5;++i) { ms+=100; if (!Desk::frame(ms)) return false; }
     return true;
 }
+static void appTests() {
+    using E=EventType;
+    auto& apps=Desk::launcher;
+    auto& d=os.display;
+    const auto original=savedBlob;
+    assert(!apps.active());
+    const auto ma=readFile("desktops/minimalaurora.adesk");
+    const auto calc=readFile(".pio/host/apps/calculator.apa");
+    shopIndex=readFile(".pio/host/apps/catalog.json");
+    Desk::Catalog catalog{};
+    assert(Desk::catalog(shopIndex.data(),shopIndex.size(),catalog,true));
+    auto& item=*catalog.find("calculator");
+    expectedDigest=item.sha;
+    expectedBody=shopFile=calc;
+    Desk::Profile profile{};
+    assert(Desk::parse(calc.data(),calc.size(),profile,true));
+    assert(!Desk::parse(calc.data(),calc.size(),profile) && !Desk::parse(ma.data(),ma.size(),profile,true));
+    assert(!Desk::parse(calc.data(),Desk::MaxApp+1,profile,true));
+    auto frame=[] { ms+=60; assert(Desk::frame(ms)); };
+    auto reply=[&] { assert(queuedTask && taskArg==&Desk::store); queuedTask(taskArg); frame(); };
+#ifdef ARKOS_STICK
+    auto status=[&] { return d.at(8,67); };
+    auto value=[&] { return d.at(5,14); };
+    auto choose=[](int index) { while (index-->0) send(E::Next); send(E::Select); };
+#else
+    auto status=[&] { return d.at(160,133); };
+    auto value=[&] { return d.at(10,29); };
+    auto choose=[](int index) { send(E::Down,68,57+33*index); send(E::Tap,68,57+33*index); };
+#endif
+    auto install=[&] {
+        frame(); send(E::Home); assert(apps.active()); // the task still owns store.buffer
+        reply(); assert(lastRequest=="https://urlsafe.github.io/ArkOS/apps/catalog.json");
+        choose(0); reply(); assert(lastRequest=="https://urlsafe.github.io/ArkOS/apps/calculator.apa");
+    };
+    assert(run(ma));
+#ifdef ARKOS_STICK
+    choose(2); // Apps, Settings, ArkStore, Alerts
+#else
+    send(E::Tap,40,40);
+#endif
+    install(); assert(status()=="Installed. Open from Home." && savedApps["app0"]==calc);
+    send(E::Home); assert(!apps.active() && apps.count()==1);
+    for (int pass=0;pass<2;++pass) {
+        if (pass) {
+            Desk::stopShell(); apps.scan(); assert(run(readFile("desktops/aurora.adesk")));
+        }
+#ifdef ARKOS_STICK
+        choose(pass?4:2);
+#else
+        assert((pass?d.at(79,72):d.at(79,54))=="Calculator");
+        send(E::Tap,110,40);
+#endif
+        assert(apps.active() && value()=="0");
+        int focus=0;
+        auto input=[&](const string& keys,const char* result) {
+            for (char c:keys) {
+                int k=string("Cs%/789*456-123+0.d=").find(c);
+                assert(k>=0 && k<20);
+#ifdef ARKOS_STICK
+                choose((k+20-focus)%20); focus=k;
+#else
+                send(E::Tap,40+80*(k%4),76+36*(k/4));
+#endif
+                if (!apps.active() || !d.labels.count({ARK_SCREEN_W==240?5:10,ARK_SCREEN_W==240?14:29})) {
+                    fprintf(stderr,"Calculator stopped on %c: %s\n",c,Serial.output.c_str());
+                    exit(1);
+                }
+            }
+            if (value()!=result) fprintf(stderr,"Calculator %s: got %s, expected %s\n",keys.c_str(),value().c_str(),result);
+            assert(value()==result);
+        };
+        input("12+34=","46"); input("*2=","92"); input("/0=","Error"); input("0.5+0.25=","0.75");
+        input("C19d2s-3=","-15"); input("C25%","0.25"); input("C5/3=","1.666667");
+        input("C123456+1=","123457");
+        input("C999999999+1=","Error"); input("1/6=","0.166667");
+        input("C0.1+0.2=","0.3"); input("C12345*6789=","83810205");
+        input("C1-3=","-2"); input("*5=","-10"); input("C123456.5+0.5=","123457");
+#ifdef ARKOS_STICK
+        send(E::Home);
+        assert(d.at(pass?15:13,pass?76:90)=="Calculator");
+#else
+        send(E::SwipeDown,40,10); assert(d.at(14,20)=="Notifications");
+        send(E::SwipeUp,40,200); assert(value()=="123457"); send(E::Tap,290,17);
+#endif
+        assert(!apps.active());
+    }
+    shopFile.back()='!'; apps.shop(); install(); assert(status()=="Integrity check failed"); send(E::Home);
+    shopFile=calc; flashFull=true; apps.shop(); install(); assert(status()=="Cannot save to flash"); send(E::Home);
+    flashFull=false; assert(savedApps["app0"]==calc);
+    apps.shop(); install(); assert(apps.count()==1 && status()=="Installed. Open from Home."); send(E::Home);
+    queuedTask=[](void*){}; apps.shop(); frame(); assert(status()=="Not enough memory"); queuedTask=nullptr; send(E::Home);
+    // Reuse all slots, including an interior gap, without touching the desktop blob.
+    for (int i=0;i<6;++i) savedApps["app"+std::to_string(i)]="-- ArkApp/1|sample"+std::to_string(i)+"|Sample|Test\nfunction draw() end function event() end";
+    apps.scan(); apps.shop(); install(); assert(status()=="Remove an app first"); send(E::Home);
+    savedApps["app1"].clear(); apps.scan(); apps.shop(); install(); send(E::Home);
+    assert(savedApps["app1"]==calc && apps.count()==6 && string(apps.name(1))=="Calculator");
+    for (bool fail:{true,false}) {
+        flashFull=fail; apps.menu(); choose(2); choose(1); choose(1);
+        if (fail) assert(status()=="Cannot remove app");
+        assert(apps.count()==(fail?6:5)); send(E::Home);
+    }
+    assert(savedBlob==original && savedApps["app1"].empty());
+    savedApps.clear(); apps.scan();
+    const string shell="-- ArkOS/2|state|State|Guest\nshared=37 function draw() ark.text(7,7,shared,1) end "
+        "function event() shared=shared+1 ark.after(30) ark.launch(1) end function tick() shared=shared+1 draw() end";
+    assert(run(shell));
+    for (auto code:{"function event() ark.close() end", "function event() while true do end end",
+                   "function event() local t={} while true do t[#t+1]={} end end"}) {
+        savedApps["app0"]=string("-- ArkApp/1|state|State|Guest\nif shared or ark.open or ark.launch or ark.app then fail() end "
+            "shared=99 function draw() ark.text(7,7,shared,1) end ")+code;
+        apps.scan(); int n=std::stoi(d.at(7,7)); send(E::Select); frame(); assert(d.at(7,7)=="99");
+        send(E::Select); if (apps.active()) { assert(status()=="Application stopped"); send(E::Home); }
+        assert(d.at(7,7)==std::to_string(n+1)); frame(); assert(d.at(7,7)==std::to_string(n+2));
+    }
+    Desk::stopShell(); savedApps.clear(); apps.scan();
+    puts("PASS: ArkStore, Calculator on both desktops, six slots, update, removal, NVS failures and VM isolation");
+}
 int main(int argc,char** argv) {
     if (argc>1) {
         for (int i=1;i<argc;++i) {
-            if (!run(readFile(argv[i]))) { fprintf(stderr,"Failed: %s\n",argv[i]); return 1; }
+            const string path=argv[i], data=readFile(path);
+            bool ok=false;
+            if (path.size()>=4 && path.substr(path.size()-4)==".apa") {
+                Desk::Profile profile{};
+                if (Desk::parse(data.data(),data.size(),profile,true)) {
+                    ok=Desk::startApplication(data.data(),data.size());
+                    for (int step=0;ok && step<5 && !Desk::appClosed();++step) {
+                        ms+=100;
+                        ok=Desk::appFrame(ms);
+                    }
+                    Desk::endApplication();
+                }
+            } else ok=run(data);
+            if (!ok) { fprintf(stderr,"Failed: %s\n",argv[i]); return 1; }
             printf("%s: %dx%d startup passed\n",argv[i],ARK_SCREEN_W,ARK_SCREEN_H);
             Desk::stopShell();
         }
@@ -180,7 +311,10 @@ int main(int argc,char** argv) {
     send(EventType::Tap,38,65); ms+=2000; assert(Desk::frame(ms) && d.at(19,64)=="2 s");
     send(EventType::SwipeRight); assert(d.at(19,64)=="0 s");
     send(EventType::Tap,290,222); assert(!Desk::atHome()); send(EventType::Home); assert(Desk::atHome());
+    Desk::stopShell(); os.begin(desktop());
+    assert(os.wifi.connect("example")); WiFi.link=WL_CONNECTED; tick(); task();
 #endif
     Desk::stopShell();
+    appTests();
     printf("PASS: %dx%d Lua shells, custom events, timers, runtime limits and recovery\n",ARK_SCREEN_W,ARK_SCREEN_H);
 }

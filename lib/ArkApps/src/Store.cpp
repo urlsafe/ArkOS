@@ -6,11 +6,12 @@
 #include "Store.h"
 
 namespace Desk {
+Store store;
 namespace {
 // Public, read-only object URLs. No API key or database credentials on devices.
 const char* const origins[]={
-    "https://givdayvbxjlhbtkowucf.supabase.co/storage/v1/object/public/arkos-desktops/v2/",
-    "https://urlsafe.github.io/ArkOS/desktops/"
+    "https://givdayvbxjlhbtkowucf.supabase.co/storage/v1/object/public/arkos-desktops/v3/",
+    "https://urlsafe.github.io/ArkOS/desktops/v3/"
 };
 
 esp_err_t receive(esp_http_client_event_t* e) {
@@ -28,8 +29,9 @@ esp_err_t receive(esp_http_client_event_t* e) {
 void download(void* arg) {
     auto& s=*static_cast<Store*>(arg);
     for (const char* base:origins) {
+        if (s.applications) base="https://urlsafe.github.io/ArkOS/apps/";
         char url[180];
-        if (s.item) snprintf(url,sizeof url,"%s%s.adesk",base,s.item->id);
+        if (s.item) snprintf(url,sizeof url,"%s%s.%s",base,s.item->id,s.applications?"apa":"adesk");
         else snprintf(url,sizeof url,"%scatalog.json",base);
         s.error=nullptr;
         s.size=0;
@@ -47,9 +49,13 @@ void download(void* arg) {
         const bool ok=esp_http_client_perform(client)==ESP_OK &&
             esp_http_client_get_status_code(client)==200 && !s.error && s.size;
         esp_http_client_cleanup(client);
-        if (!ok) { s.error="Download failed. Retry."; continue; }
+        if (!ok) {
+            s.error="Download failed. Retry.";
+            if (s.applications) break;
+            continue;
+        }
         s.buffer[s.size]=0;
-        if (!s.item && !catalog(s.buffer,s.size,s.list)) s.error="Invalid catalog";
+        if (!s.item && !catalog(s.buffer,s.size,s.list,s.applications)) s.error="Invalid catalog";
         break;
     }
     s.done.store(true);
@@ -57,10 +63,18 @@ void download(void* arg) {
 }
 } // namespace
 
-bool Store::start(const Item* selected) {
+bool Store::start(const Item* selected,bool apps) {
+    applications=apps;
     done.store(false);
     item=selected;
-    return xTaskCreate(download,"adesk",12288,this,1,nullptr)==pdPASS;
+    return xTaskCreate(download,apps?"apa":"adesk",12288,this,1,nullptr)==pdPASS;
+}
+
+bool Store::verify(const char* data,size_t count,const Profile& profile,const char* usbHash) const {
+    uint8_t digest[32]; char hash[65];
+    if (mbedtls_sha256_ret(reinterpret_cast<const uint8_t*>(data),count,digest,0)) return false;
+    for (int i=0;i<32;++i) snprintf(hash+2*i,3,"%02x",digest[i]);
+    return usbHash ? !strcmp(hash,usbHash) : item && matches(*item,profile,count,hash);
 }
 
 bool Store::load() {
@@ -80,10 +94,7 @@ bool Store::install(const char* data, size_t count, const char* usbHash) {
     if (!parse(data,count,next)) return false;
     if (item || usbHash) {
         error="Integrity check failed";
-        uint8_t digest[32]; char hash[65];
-        if (mbedtls_sha256_ret(reinterpret_cast<const uint8_t*>(data),count,digest,0)) return false;
-        for (int i=0;i<32;++i) snprintf(hash+2*i,3,"%02x",digest[i]);
-        if (usbHash ? strcmp(hash,usbHash)!=0 : !matches(*item,next,count,hash)) return false;
+        if (!verify(data,count,next,usbHash)) return false;
     }
     // Compile, run top level and draw the first frame before replacing the saved source.
     error="Shell failed. Check serial log";

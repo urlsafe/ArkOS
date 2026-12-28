@@ -1,4 +1,5 @@
 #include "Aurora.h"
+#include <Launcher.h>
 #include "gfx.h"
 #include "fonts/ark_fonts.h"
 #include "wallpaper.h"
@@ -28,15 +29,6 @@ const uint8_t* const F_SB32 = ark_font_sb32;
 constexpr int ARK_PANEL_H = 36;
 constexpr int ARK_PANEL_Y = ARK_SCREEN_H - ARK_PANEL_H;
 constexpr int ARK_DESKTOP_H = ARK_PANEL_Y;
-constexpr int CELL_W = 70;
-constexpr int CELL_X0 = 4;
-constexpr int CELL_Y0 = 14;
-constexpr int TILE = 48;
-constexpr int TILE_XOFF = (CELL_W - TILE) / 2;  // 11
-constexpr int TILE_YOFF = 2;
-constexpr int ICON_COUNT = 3;
-const char* const ICON_LABELS[][ICON_COUNT] = {{"Settings", "Wi-Fi", "Bluetooth"},
-                                              {"Speaker", "Mic", "Weather"}};
 
 // --- Bottom panel -----------------------------------------------------------
 constexpr int PANEL_CY = ARK_PANEL_Y + ARK_PANEL_H / 2;  // 222
@@ -71,8 +63,15 @@ const uint16_t* wallRun(int x, int y) {
     return run;
 }
 
+uint16_t alternateWallpaper(int y) {
+    const bool ember=Apps::appearance().theme==2;
+    return lerp565f(ember?rgb(20,12,23):rgb(5,12,24),
+                    ember?rgb(67,30,31):rgb(22,39,73), float(y)/ARK_DESKTOP_H);
+}
+
 uint16_t wallpaperPixelSlow(int x, int y) {
     if (x < 0 || x >= ARK_SCREEN_W || y < 0 || y >= ARK_DESKTOP_H) return Color::WallBase;
+    if (Apps::appearance().theme) return alternateWallpaper(y);
     return wallRun(x, y)[1];
 }
 
@@ -119,6 +118,8 @@ void drawBootStatus(const char* label, uint8_t pct, bool done) {
 // Boot
 // ===========================================================================
 void Aurora::begin() {
+    Apps::appearance().load();
+    Desk::launcher.scan();
     os.setBrightness(0);
 
     // Compose each scanline in 640 bytes, so the glow never overwrites a second SPI pass.
@@ -201,11 +202,12 @@ void Aurora::begin() {
 
 void Aurora::animateBoot(uint32_t elapsed) {
     if (elapsed >= kBootTotalMs) {
-        os.setBrightness(255);
+        Apps::appearance().applyLight();
         show(Screen::Home);
         return;
     }
-    const uint8_t duty = elapsed >= kBootFadeInMs ? 255 : elapsed * 255 / kBootFadeInMs;
+    const unsigned target=(Apps::appearance().light+1)*51;
+    const uint8_t duty = elapsed >= kBootFadeInMs ? target : elapsed * target / kBootFadeInMs;
     if (os.brightness() != duty) os.setBrightness(duty);
     const uint8_t pct = min(100U, (elapsed / 28) * 10);
     if (_bootPct == pct) return;
@@ -220,16 +222,25 @@ void Aurora::animateBoot(uint32_t elapsed) {
 // ===========================================================================
 void Aurora::drawDesktop() {
     drawWallpaper(0, 0, ARK_SCREEN_W, ARK_DESKTOP_H);
-    drawDesktopIcons();
+    for (int i=0;i<=min(2,Desk::launcher.count());++i) {
+        int x=39+i*70;
+        auto tile=i?Color::Blue:Color::Violet;
+        tft.fillSmoothRoundRect(x-24,16,48,48,13,tile,wallpaperPixelSlow(x,40));
+        if (!i) {
+            tft.drawSmoothArc(x,36,9,6,90,270,Color::White,tile,true);
+            tft.fillSmoothRoundRect(x-13,34,26,19,4,Color::White,tile);
+        } else {
+            tft.fillSmoothRoundRect(x-12,25,24,30,4,Color::White,tile);
+            tft.fillRect(x-8,29,16,5,tile);
+            for (int j=0;j<6;++j) tft.fillSmoothCircle(x-7+j%3*7,40+j/3*8,2,tile,Color::White);
+        }
+        char name[17];
+        snprintf(name,sizeof name,"%s",i?Desk::launcher.name(i-1):"ArkStore");
+        while (textWidth(F_M10,name)>68) name[strlen(name)-1]=0;
+        drawText(F_M10,name,x,77,Color::White,wallpaperPixelSlow(x,77),MC_DATUM);
+    }
     drawClockWidget();
     drawHint();
-}
-
-void Aurora::refreshPage() {
-    // Includes the pressed outline and the entire label of the previous icon.
-    drawWallpaper(CELL_X0, CELL_Y0-2, ICON_COUNT*CELL_W, 78);
-    drawDesktopIcons();
-    for (int i=0; i<2; ++i) fillRoundRect(144+19*i,187,14,5,2,i==_page?Color::CyanLight:Color::GearIdleHi);
 }
 
 void Aurora::drawWallpaper(int rx, int ry, int rw, int rh) {
@@ -240,6 +251,10 @@ void Aurora::drawWallpaper(int rx, int ry, int rw, int rh) {
     uint16_t row[ARK_SCREEN_W];
     tft.startWrite();
     for (int y = y0; y < y1; ++y) {
+        if (Apps::appearance().theme) {
+            tft.drawFastHLine(x0,y,x1-x0,alternateWallpaper(y));
+            continue;
+        }
         int x = x0;
         for (const uint16_t* run = wallRun(x, y); x < x1; run += 2) {
             const int end = min(x1, (int)run[0]);
@@ -250,81 +265,8 @@ void Aurora::drawWallpaper(int rx, int ry, int rw, int rh) {
     tft.endWrite();
 }
 
-void Aurora::drawDesktopIcons() {
-    for (int i = 0; i < ICON_COUNT; i++) {
-        const int cellX = CELL_X0 + i * CELL_W;
-        drawIconTile(i, cellX + TILE_XOFF, CELL_Y0 + TILE_YOFF, false);
-        const int lx = cellX + CELL_W / 2;
-        const int ly = CELL_Y0 + TILE_YOFF + TILE + 13;
-        drawText(F_M11, ICON_LABELS[_page][i], lx, ly, Color::TextHi, wallpaperPixelSlow(lx, ly), MC_DATUM);
-    }
-}
-
-void Aurora::drawDesktopCell(int idx, bool pressed) {
-    if (idx < 0 || idx >= ICON_COUNT) return;
-    const int cellX = CELL_X0 + idx * CELL_W;
-    drawWallpaper(cellX, CELL_Y0 - 2, CELL_W, 78);
-    drawIconTile(idx, cellX + TILE_XOFF, CELL_Y0 + TILE_YOFF, pressed);
-    const int lx = cellX + CELL_W / 2;
-    const int ly = CELL_Y0 + TILE_YOFF + TILE + 13;
-    drawText(F_M11, ICON_LABELS[_page][idx], lx, ly, pressed ? Color::White : Color::TextHi,
-             wallpaperPixelSlow(lx, ly), MC_DATUM);
-}
-
-void Aurora::drawIconTile(int idx, int x, int y, bool pressed) {
-    if (pressed) drawRoundRect(x - 3, y - 3, TILE + 6, TILE + 6, 17, Color::CyanLight);
-    const int cx = x + TILE / 2, cy = y + TILE / 2;
-
-    switch (idx + 3*_page) {
-        case 0: {  // Settings - gear
-            const uint16_t cTL = pressed ? Color::Sky : Color::Blue;
-            const uint16_t cBR = pressed ? Color::VioletLight : Color::Violet;
-            fillGradientRoundRect(x, y, TILE, TILE, 14, cTL, cBR);
-            drawGearGlyph(cx, cy, 17.6f, Color::White, lerp565f(cTL, cBR, 0.5f));
-            break;
-        }
-        case 1: {  // Wi-Fi
-            const uint16_t bg = rgb(8, 148, 155);
-            fillGradientRoundRect(x, y, TILE, TILE, 14, pressed ? Color::CyanLight : Color::Teal, rgb(6, 100, 145));
-            tft.drawSmoothArc(cx, cy + 10, 21, 18, 134, 226, Color::White, bg, true);
-            tft.drawSmoothArc(cx, cy + 10, 13, 10, 134, 226, Color::White, bg, true);
-            tft.fillCircle(cx, cy + 9, 3, Color::White);
-            break;
-        }
-        case 2: {  // Bluetooth
-            fillGradientRoundRect(x, y, TILE, TILE, 14, pressed ? Color::CyanLight : Color::Sky, rgb(33, 58, 196));
-            drawThickLine(cx, cy - 14, cx, cy + 14, 2.5f, Color::White);
-            for (int s : {-1, 1}) {
-                drawThickLine(cx, cy + s * 14, cx + 9, cy + s * 7, 2.5f, Color::White);
-                drawThickLine(cx + 9, cy + s * 7, cx - 9, cy - s * 7, 2.5f, Color::White);
-            }
-            break;
-        }
-        case 3:
-            fillGradientRoundRect(x,y,TILE,TILE,14,Color::Orange,Color::Rose);
-            tft.fillRect(cx-14,cy-5,8,11,Color::White);
-            tft.fillTriangle(cx-9,cy-4,cx,cy-12,cx,cy+12,Color::White);
-            tft.fillTriangle(cx-9,cy-4,cx-9,cy+5,cx,cy+12,Color::White);
-            for (int i : {8,14}) tft.drawSmoothArc(cx,cy,i,i-2,225,315,Color::White,Color::Rose,true);
-            break;
-        case 4:
-            fillGradientRoundRect(x,y,TILE,TILE,14,Color::VioletLight,Color::Fuchsia);
-            fillRoundRect(cx-5,cy-15,11,19,5,Color::White);
-            tft.drawSmoothArc(cx,cy,11,9,0,92,Color::White,Color::Violet,true);
-            tft.drawSmoothArc(cx,cy,11,9,268,360,Color::White,Color::Violet,true);
-            tft.fillRect(cx-1,cy+9,3,7,Color::White);
-            tft.fillRect(cx-6,cy+14,13,2,Color::White);
-            break;
-        case 5:
-            fillGradientRoundRect(x,y,TILE,TILE,14,Color::Cyan,Color::Blue);
-            tft.fillCircle(cx+7,cy-7,8,Color::Amber);
-            tft.fillCircle(cx-3,cy,10,Color::White);
-            fillRoundRect(cx-15,cy,30,12,6,Color::White);
-            break;
-    }
-}
-
 void Aurora::drawClockWidget(bool refresh) {
+    if (!Apps::appearance().widgets) return;
     // Widget lives on the right side of the desktop
     if (refresh) {
         drawWallpaper(214, 6, 106, 104);
@@ -354,9 +296,8 @@ void Aurora::drawClockWidget(bool refresh) {
 }
 
 void Aurora::drawHint() {
-    drawText(F_M10, "Swipe for more apps", 14, 190, rgb(177, 198, 232), wallpaperPixelSlow(14, 190),
-             ML_DATUM);
-    for (int i=0; i<2; ++i) fillRoundRect(144+19*i,187,14,5,2,i==_page?Color::CyanLight:Color::GearIdleHi);
+    drawText(F_M10, "Swipe down for notifications", 14, 190, rgb(177, 198, 232), wallpaperPixelSlow(14, 190),
+              ML_DATUM);
 }
 
 // ===========================================================================

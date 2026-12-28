@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 #include <IPAddress.h>
-#define ARKOS_VERSION "0.4.0"
+#define ARKOS_VERSION "0.5.0-dev"
 #ifdef ARKOS_STICK
 #include <M5GFX.h>
 #define ARK_SCREEN_W 240
@@ -17,12 +17,12 @@ namespace Ark {
 
 enum class EventType : uint8_t {
     Down, Tap, Cancel, Home, Minute, WifiChanged, PingFinished, BluetoothChanged,
-    SwipeLeft, SwipeRight, Next, Previous, Select, WeatherChanged
+    SwipeLeft, SwipeRight, Next, Previous, Select, WeatherChanged, SwipeDown, SwipeUp
 };
 
 struct Event {
     EventType type;
-    int16_t x, y;  // landscape pixels, for Down / Tap / Cancel
+    int16_t x, y;  // landscape pixels; swipes report the contact origin
 };
 
 // All hooks run on the Arduino loop task. Keep them short and return to the kernel.

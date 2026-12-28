@@ -1,4 +1,10 @@
 #include "Package.h"
+#include "Launcher.h"
+#include "SystemUI.h"
+#if defined(ARDUINO) && defined(ARKOS_INSTALLER) && !defined(ARKOS_STICK)
+#include "../../../src/desktops/Aurora/fonts/ark_fonts.h"
+#define ARK_SMOOTH_LABELS
+#endif
 #include <Boot.h>
 #include <stdlib.h>
 extern "C" {
@@ -11,9 +17,11 @@ namespace {
 using Ark::os;
 constexpr int width=ARK_SCREEN_W, height=ARK_SCREEN_H;
 constexpr size_t heapLimit=56*1024;
-constexpr const char* apps[]={"apps","settings","wifi","bluetooth","speaker","mic","weather","about","installer",nullptr};
+constexpr const char* apps[]={"apps","settings","wifi","bluetooth","speaker","mic","weather","about","installer","arkstore","notifications",nullptr};
 constexpr const char* events[]={"down","tap","cancel","home","minute","wifi","ping","bluetooth",
-                                "left","right","next","previous","select","weather"};
+                                "left","right","next","previous","select","weather","swipedown","swipeup"};
+static_assert(sizeof events/sizeof *events==int(Ark::EventType::SwipeUp)+1,"Lua event map");
+Apps::Notifications shade;
 struct Machine {
     lua_State* L=nullptr;
     size_t heap=0;
@@ -23,7 +31,10 @@ struct Machine {
     const Ark::Event* event=nullptr;
     const char* source=nullptr;
     size_t size=0;
-} vm;
+} vm, suspended;
+// Only the foreground VM runs or allocates. The paused state keeps its own heap,
+// globals, event handler and timer until the app returns.
+bool application=false, closing=false;
 const char* violation=nullptr;
 
 void* allocate(void*,void* p,size_t before,size_t after) {
@@ -41,7 +52,7 @@ void limit(lua_State* L,lua_Debug*) {
     }
 }
 int number(lua_State* L,int arg,int maxValue) {
-    int n=luaL_checkinteger(L,arg);
+    lua_Integer n=luaL_checkinteger(L,arg);
     if (n<0 || n>maxValue) luaL_argerror(L,arg,"out of bounds");
     return n;
 }
@@ -66,6 +77,10 @@ int rect(lua_State* L) {
     int r=lua_isnoneornil(L,6)?0:number(L,6,min(w,h)/2);
     charge(L,w*h);
     if (w && h) {
+#ifdef ARK_SMOOTH_LABELS
+        if (r && !lua_isnoneornil(L,7)) os.display.fillSmoothRoundRect(x,y,w,h,r,c,color(L,7));
+        else
+#endif
         if (r) os.display.fillRoundRect(x,y,w,h,r,c);
         else os.display.fillRect(x,y,w,h,c);
     }
@@ -81,6 +96,10 @@ int circle(lua_State* L) {
     int x=number(L,1,width-1), y=number(L,2,height-1);
     int r=number(L,3,min(min(x,width-1-x),min(y,height-1-y)));
     charge(L,(2*r+1)*(2*r+1));
+#ifdef ARK_SMOOTH_LABELS
+    if (r && !lua_isnoneornil(L,5)) os.display.fillSmoothCircle(x,y,r,color(L,4),color(L,5));
+    else
+#endif
     os.display.fillCircle(x,y,r,color(L,4)); return 0;
 }
 int text(lua_State* L) {
@@ -101,14 +120,34 @@ int text(lua_State* L) {
 #ifdef ARKOS_STICK
     d.drawString(buf,x,y);
 #else
+    if (d.fontLoaded) d.unloadFont();
     d.setTextDatum(TL_DATUM);
     d.drawString(buf,x,y,1);
 #endif
     d.setTextSize(1);
     return 0;
 }
+#ifdef ARK_SMOOTH_LABELS
+int smooth(lua_State* L) {
+    int x=number(L,1,width-1), y=number(L,2,height-1);
+    size_t n=0;
+    const char* s=luaL_checklstring(L,3,&n);
+    if (!n || n>32) return luaL_error(L,"invalid label");
+    for (size_t i=0;i<n;++i) if (s[i]<32 || s[i]>126) return luaL_error(L,"non-ASCII label");
+    auto fg=color(L,4), bg=color(L,5);
+    bool large=lua_toboolean(L,6);
+    charge(L,6000+n*(large?1024:196));
+    auto& d=os.display;
+    const uint8_t* font=large?ark_font_sb28:ark_font_sb12;
+    static const uint8_t* current=nullptr;
+    if (font!=current || !d.fontLoaded) { d.loadFont(font); current=font; }
+    d.setTextDatum(TL_DATUM); d.setTextColor(fg,bg);
+    d.drawString(s,x,y);
+    return 0;
+}
+#endif
 int info(lua_State* L) {
-    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced","sensor",nullptr};
+    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced","sensor","theme","widgets","brightness",nullptr};
     char buf[64];
     switch (luaL_checkoption(L,1,nullptr,keys)) {
         case 0: os.clock.timeStr(buf,sizeof buf); break;
@@ -121,6 +160,9 @@ int info(lua_State* L) {
         case 7: lua_pushinteger(L,os.audio.volume()); return 1;
         case 8: lua_pushboolean(L,os.clock.synced()); return 1;
         case 9: lua_pushstring(L,Ark::Boot::sensor()); return 1;
+        case 10: lua_pushinteger(L,Apps::appearance().theme); return 1;
+        case 11: lua_pushboolean(L,Apps::appearance().widgets); return 1;
+        case 12: lua_pushinteger(L,Apps::appearance().brightnessPercent()); return 1;
     }
     lua_pushstring(L,buf); return 1;
 }
@@ -128,6 +170,18 @@ int open(lua_State* L) {
     if (vm.initializing) return luaL_error(L,"open from event or tick");
     vm.request=luaL_checkoption(L,1,nullptr,apps);
     return 0;
+}
+int app(lua_State* L) {
+    lua_pushstring(L,launcher.name(number(L,1,Launcher::Capacity+1)-1)); return 1;
+}
+int launch(lua_State* L) {
+    int i=number(L,1,Launcher::Capacity)-1;
+    if (vm.initializing || !launcher.name(i)) return luaL_error(L,"invalid launch");
+    vm.request=11+i; return 0;
+}
+int closeApp(lua_State* L) {
+    if (vm.initializing) return luaL_error(L,"close from event or tick");
+    closing=true; return 0;
 }
 int after(lua_State* L) {
     int ms=number(L,1,60000);
@@ -154,8 +208,19 @@ int missing(lua_State* L) {
 }
 int init(lua_State* L) {
     static const luaL_Reg api[]={{"clear",clear},{"rect",rect},{"line",line},{"circle",circle},
-        {"text",text},{"info",info},{"open",open},{"after",after},{"trace",trace},{nullptr,nullptr}};
+        {"text",text},{"info",info},{"after",after},{"trace",trace},
+#ifdef ARK_SMOOTH_LABELS
+        {"smooth",smooth},
+#endif
+        {nullptr,nullptr}};
     luaL_newlib(L,api);
+    if (application) {
+        lua_pushcfunction(L,closeApp); lua_setfield(L,-2,"close");
+    } else {
+        lua_pushcfunction(L,open); lua_setfield(L,-2,"open");
+        lua_pushcfunction(L,app); lua_setfield(L,-2,"app");
+        lua_pushcfunction(L,launch); lua_setfield(L,-2,"launch");
+    }
     lua_pushinteger(L,width); lua_setfield(L,-2,"w");
     lua_pushinteger(L,height); lua_setfield(L,-2,"h");
     lua_pushboolean(L,width==240); lua_setfield(L,-2,"stick");
@@ -164,7 +229,7 @@ int init(lua_State* L) {
     lua_newtable(L);
     lua_pushcfunction(L,missing); lua_setfield(L,-2,"__index");
     lua_setmetatable(L,-2); lua_pop(L,1);
-    if (luaL_loadbufferx(L,vm.source,vm.size,"@desktop.adesk","t")!=LUA_OK) return lua_error(L);
+    if (luaL_loadbufferx(L,vm.source,vm.size,application?"@app.apa":"@desktop.adesk","t")!=LUA_OK) return lua_error(L);
     lua_call(L,0,0);
     lua_getglobal(L,"event"); luaL_checktype(L,-1,LUA_TFUNCTION); lua_pop(L,1);
     lua_getglobal(L,"draw"); lua_call(L,0,0);
@@ -195,8 +260,15 @@ bool call(lua_CFunction entry) {
         Serial.printf("[shell] %.110s\n",why);
         stopShell(); return false;
     }
-    if (vm.request==8) openInstaller();
+    vm.event=nullptr;
+#ifdef ARKOS_INSTALLER
+    if (vm.request>=11) launcher.launch(vm.request-11);
+    else if (vm.request==10) shade.open();
+    else if (vm.request==9) launcher.shop();
+    else if (vm.request==8) openInstaller();
+    else if (vm.request==0) launcher.menu();
     else if (vm.request>=0) { vm.inApp=true; openApp(vm.request); }
+#endif
     return true;
 }
 } // namespace
@@ -224,10 +296,48 @@ bool startShell(const char* data,size_t size) {
     return ok;
 }
 bool redraw() { vm.inApp=false; return call(paint); }
+bool startApplication(const char* data,size_t size) {
+    suspended=vm;
+    vm=Machine{};
+    application=true; closing=false;
+    return startShell(data,size);
+}
+void endApplication() {
+    stopShell();
+    vm=suspended; suspended=Machine{};
+    application=false; closing=false; violation=nullptr;
+}
+bool appClosed() { return closing; }
+bool appRepaint() { return call(paint); }
+bool appEvent(const Ark::Event& e) { vm.event=&e; return call(handle); }
+bool appFrame(uint32_t now) {
+    if (vm.timer && int32_t(now-vm.next)>=0) { vm.timer=false; return call(timer); }
+    return true;
+}
+#ifdef ARKOS_INSTALLER
 bool dispatch(const Ark::Event& e) {
+    if (shade.visible()) {
+        if (!shade.event(e)) return true;
+        if (launcher.active()) launcher.repaint();
+        else if (vm.inApp) repaintSystemApp();
+        else return redraw();
+        return true;
+    }
+    if (Apps::Notifications::gesture(e)) {
+        const Ark::Event cancel{Ark::EventType::Cancel,e.x,e.y};
+        if (launcher.active()) launcher.event(cancel);
+        else if (vm.inApp) systemApps().onEvent(cancel);
+        else if (!appEvent(cancel)) return false;
+        if (vm.L) shade.open();
+        return true;
+    }
+    if (launcher.active()) {
+        launcher.event(e);
+        return launcher.active() || redraw();
+    }
     if (vm.inApp) {
         systemApps().onEvent(e);
-        return !vm.L || !atHome() || redraw();
+        return !vm.L || launcher.active() || !atHome() || redraw();
     }
     if (e.type==Ark::EventType::Home) {
 #ifdef ARKOS_STICK
@@ -240,12 +350,14 @@ bool dispatch(const Ark::Event& e) {
         last=now;
 #endif
     }
-    vm.event=&e;
-    return call(handle);
+    return appEvent(e);
 }
 bool frame(uint32_t now) {
+    if (shade.visible()) return true;
+    if (launcher.active()) { launcher.tick(now); return launcher.active() || redraw(); }
     if (vm.inApp) systemApps().tick(now);
-    else if (vm.timer && int32_t(now-vm.next)>=0) { vm.timer=false; return call(timer); }
+    else return appFrame(now);
     return true;
 }
+#endif
 } // namespace Desk

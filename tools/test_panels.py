@@ -12,9 +12,14 @@ def screen(folder, name, ma):
     # The screenshots are 2x. Mask only the RTC and date in each desktop.
     if name in ('installer','setup','rejected','check','arkos'):
         return image
+    if name.endswith('-alerts'):
+        image.paste(0,(20,90,220,168))
+        return image
     image.paste(0, (440,420,562,472))
-    if name == 'offline-reboot':
-        image.paste(0, (440,54,630,144))
+    if name in ('offline-reboot','aurora','aurora-restored'):
+        image.paste(0, (430,30,640,190))
+    elif name in ('minimal-aurora','ma-restored'):
+        image.paste(0,(16,188,628,273))
     elif name != 'settings':
         if ma:
             image.paste(0, (436,90,640,166))
@@ -32,19 +37,20 @@ def main():
         if '--smoke' not in opts:
             continue
         if '--installer' in opts:
-            for name in ('check','arkos','installer','setup','rejected','offline-reboot'):
+            for name in ('check','arkos','installer','setup','minimal-aurora','ma-alerts','ma-restored',
+                         'aurora','aurora-alerts','aurora-restored','rejected','offline-reboot'):
                 diff = ImageChops.difference(screen(args.out/'arkos',name,False),screen(args.out/env,name,False))
                 assert not diff.getbbox(), (env,name,diff.getbbox())
             print(f'{env}: Installer, Wi-Fi, rejected update and offline boot match arkos')
             continue
         ma = '--ma' in opts
         reference = 'ma' if ma else 'cyd_ili9341'
-        for name in ('home','page2','page1','settings'):
+        for name in ('home','home-alerts','home-restored','settings'):
             expected = screen(args.out/reference,name,ma)
             actual = screen(args.out/env,name,ma)
             diff = ImageChops.difference(expected,actual).getbbox()
             assert not diff, (env,name,diff)
-        print(f'{env}: both pages, return swipe and settings match {reference}')
+        print(f'{env}: Home, notifications, restored desktop and Settings match {reference}')
 
 
 if __name__=='__main__':

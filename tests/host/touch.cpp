@@ -45,6 +45,9 @@ int main(){
     };
     assert(gesture(-90,12,100)==TouchEvent::SwipeLeft);
     assert(gesture(80,5,230)==TouchEvent::SwipeRight);
+    assert(gesture(5,80,230)==TouchEvent::SwipeDown && abs(y-115)<=1 && abs(x-155)<=1);
+    assert(gesture(-4,-80,230)==TouchEvent::SwipeUp && abs(y-115)<=1);
+    assert(gesture(2,80,1100)==TouchEvent::Release);
     assert(gesture(70,96,230)==TouchEvent::Release);
     assert(gesture(70,0,1200)==TouchEvent::Release);
     assert(gesture(7,4,42)==TouchEvent::Tap);

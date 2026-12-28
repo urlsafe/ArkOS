@@ -1,8 +1,8 @@
 #pragma once
 #include <cassert>
 #include <string>
-using esp_err_t = int;
-enum { ESP_FAIL=-1, ESP_OK, HTTP_EVENT_ON_DATA };
+#include <esp_err.h>
+constexpr int HTTP_EVENT_ON_DATA=1;
 struct esp_http_client_event_t {int event_id; void* user_data; const char* data; int data_len;};
 struct esp_http_client_config_t {
     const char *url, *user_agent;
@@ -23,9 +23,9 @@ inline int esp_http_client_perform(esp_http_client_config_t* cfg) {
     assert(!strncmp(cfg->url,"https://",8));
     if (transport!=ESP_OK) return transport;
     lastRequest = cfg->url;
-    bool storage = strstr(cfg->url,".supabase.co/storage/v1/object/public/arkos-desktops/v2/");
+    bool storage = strstr(cfg->url,".supabase.co/storage/v1/object/public/arkos-desktops/v3/");
     if (storage && storageOffline) return ESP_FAIL;
-    bool shop = storage || strstr(cfg->url,"urlsafe.github.io/ArkOS/desktops/");
+    bool shop = storage || strstr(cfg->url,"urlsafe.github.io/ArkOS/desktops/v3/") || strstr(cfg->url,"urlsafe.github.io/ArkOS/apps/");
     bool lookup = strstr(cfg->url,"get.geojs.io");
     if (!lookup && !shop) assert(strstr(cfg->url,"api.open-meteo.com") && strstr(cfg->url,"timezone=auto"));
     const auto& body = shop ? (strstr(cfg->url,"catalog.json") ? shopIndex : shopFile) : lookup ? geo : weather;

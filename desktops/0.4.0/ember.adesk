@@ -1,0 +1,52 @@
+-- ArkOS/2|ember|Ember|ArkOS
+-- Audio shortcuts and a stopwatch that keeps counting inside system apps.
+local a=ark
+local bg,ink,hot,card=0x241318,0xfff4e8,0xff8759,0x47232a
+local keys={'speaker','mic','apps','settings'}
+local focus,start,total=0,nil,0
+local function elapsed()
+  return total+(start and a.info('uptime')-start or 0)
+end
+local function counter()
+  local y=a.stick and 26 or 54
+  a.rect(8,y,a.w-16,43,card,9)
+  a.text(19,y+10,elapsed()..' s',ink,3)
+  a.text(a.w-88,y+17,start and 'STOP' or 'START',hot)
+  if start then a.after(1000) end
+end
+function draw()
+  a.clear(bg)
+  a.text(10,7,'Ember',hot,2)
+  a.text(a.w-85,11,'Vol '..a.info('volume')..'%',ink)
+  counter()
+  if a.stick then
+    a.rect(8,77,224,29,hot,6)
+    a.text(21,84,focus==0 and 'Stopwatch' or keys[focus],bg,2)
+    a.text(8,118,'B: choose    A: run',ink)
+  else
+    a.text(11,35,'SESSION TIMER   /   SWIPE TO RESET',ink)
+    for i=1,2 do
+      local x=8+(i-1)*155
+      a.rect(x,111,149,75,i==1 and hot or card,13)
+      a.text(x+15,141,keys[i],i==1 and bg or ink,2)
+    end
+    a.rect(0,203,320,37,card)
+    a.text(12,214,'Apps',ink,2) a.text(209,214,'Settings',ink,2)
+  end
+end
+local function toggle()
+  if start then total=elapsed() start=nil a.after(0) else start=a.info('uptime') end
+  counter()
+end
+function tick() counter() end
+function event(kind,x,y)
+  if kind=='tap' then
+    if y>=203 then a.open(x<160 and 'apps' or 'settings')
+    elseif y>=111 and y<=186 then a.open(x<160 and 'speaker' or 'mic')
+    elseif y>=54 and y<=97 then toggle() end
+  elseif kind=='left' or kind=='right' or kind=='previous' then
+    total,start=0,nil a.after(0) counter()
+  elseif kind=='next' then focus=(focus+1)%5 draw()
+  elseif kind=='select' then if focus==0 then toggle() else a.open(keys[focus]) end
+  elseif kind=='home' then a.open('installer') end
+end

@@ -10,6 +10,7 @@ public:
     void unpress();
     void tap(int x, int y);
     void refresh(Ark::EventType type);
+    void redraw();
 private:
     enum class Page { Wifi, Bluetooth, Ssid, Password };
     Page _page = Page::Wifi;

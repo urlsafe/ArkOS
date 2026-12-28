@@ -1,7 +1,9 @@
 #include <ArkOS.h>
 #include <Boot.h>
 #include <Recovery.h>
-#include "Store.h"
+#include <Store.h>
+#include <Launcher.h>
+#include <SystemUI.h>
 #ifndef ARKOS_STICK
 #include <Controls.h>
 #include <Radios.h>
@@ -37,7 +39,6 @@ int digit(char c) {
 }
 
 class Installer final : public Ark::Desktop {
-    Store store;
     Mode mode=Mode::Menu;
     bool installed=false, autoStart=false, pending=false, receiving=false;
     bool checked=false;
@@ -234,6 +235,8 @@ public:
         return installed || !store.size;
     }
     void begin() override {
+        Apps::appearance().load();
+        launcher.scan();
         if (Ark::Boot::skipped()) installed=false;
         else if (!checked) check();
         menu(Ark::Boot::skipped()?"Check skipped. Auto-start off":installed?"Starting... tap or press B to stay":nullptr);
@@ -275,7 +278,8 @@ public:
             else if (t==EventType::Down) wifi.press(e.x,e.y);
             else if (t==EventType::Tap) { wifi.unpress(); wifi.tap(e.x,e.y); }
             else if (t==EventType::WifiChanged || t==EventType::PingFinished) wifi.refresh(t);
-            else if (t==EventType::Cancel || t==EventType::SwipeLeft || t==EventType::SwipeRight) wifi.unpress();
+            else if (t==EventType::Cancel || t==EventType::SwipeLeft || t==EventType::SwipeRight ||
+                     t==EventType::SwipeDown || t==EventType::SwipeUp) wifi.unpress();
 #endif
             return;
         }
@@ -292,7 +296,8 @@ public:
             int index=pressed; pressed=-1;
             if (index>=0 && index<count() && e.y>=top && (e.y-top)/step==index) choose(index);
             else draw();
-        } else if (t==EventType::Cancel || t==EventType::SwipeLeft || t==EventType::SwipeRight) pressed=-1;
+        } else if (t==EventType::Cancel || t==EventType::SwipeLeft || t==EventType::SwipeRight ||
+                   t==EventType::SwipeDown || t==EventType::SwipeUp) pressed=-1;
     }
 };
 Installer host;

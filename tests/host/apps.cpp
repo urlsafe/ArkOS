@@ -17,7 +17,7 @@ void tap(int16_t x,int16_t y,int dx=0) {
 int main() {
     os.begin(desktop());
     auto& d=os.display;
-    auto open=[] {tap(109,40); tap(160,170);};
+    auto open=[] {tap(298,222); tap(85,60); tap(160,170);};
     auto field=[&] {return d.at(66,20);};
     auto next=[] {tap(288,184);};
     auto back=[] {tap(30,20);};
@@ -25,6 +25,12 @@ int main() {
     open(); next(); assert(d.at(12,20)=="SSID");
     tap(30,88,5); // release inside the neighbouring key
     assert(field()=="q");
+    desktop().onEvent({EventType::Down,20,12});
+    desktop().onEvent({EventType::SwipeDown,20,12});
+    assert(d.at(14,20)=="Notifications");
+    desktop().onEvent({EventType::SwipeUp,60,200});
+    assert(d.at(12,20)=="SSID" && field()=="q");
+    desktop().onEvent({EventType::Tap,20,12}); assert(field()=="q");
     for (int i=0;i<100;i++) {
         next(); assert(d.at(12,20)=="< Key" && d.at(288,184)=="Join");
         tap(144,88); assert(field()=="*  (1)");
@@ -53,7 +59,7 @@ int main() {
     next(); assert(WiFi.network==String(32,'q') && WiFi.password==String(64,'t'));
     WiFi.link=WL_CONNECTED; tick(100); assert(queuedTask);
     home(); queuedTask(nullptr); tick(); assert(d.at(12,141)=="-1.5 C  Snow");
-    tap(100,141); assert(d.at(14,20)=="Weather" && d.at(160,92).find("UTC+05:30")!=String::npos);
+    tap(298,222); tap(75,142); assert(d.at(14,20)=="Time & weather" && d.at(160,92).find("UTC+05:30")!=String::npos);
     assert(os.wifi.disconnect()); tick(); home(); open();
     tap(16,88); next(); tap(16,88); home(); open();
     assert(field()=="Network name"); tap(48,88); next(); assert(field()=="Blank for open Wi-Fi");

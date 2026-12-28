@@ -31,6 +31,11 @@ void Radios::close() {
     memset(_ssid, 0, sizeof _ssid);
 }
 
+void Radios::redraw() {
+    if (_page == Page::Ssid || _page == Page::Password) drawKeyboard();
+    else drawStatus();
+}
+
 void Radios::refresh(EventType type) {
     if ((_page == Page::Wifi && type != EventType::BluetoothChanged) ||
         (_page == Page::Bluetooth && type == EventType::BluetoothChanged)) {

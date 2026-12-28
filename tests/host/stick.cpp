@@ -15,14 +15,13 @@ int main() {
     B(); assert(lcd.clears==1 && lcd.pixels-before==2*75*24);
     A(); assert(lcd.at()=="Settings");
     holdB(); A(); assert(lcd.at(10,58)=="This is test!"); A();
-    A(); assert(lcd.at(10,35)=="Network"); A(); assert(lcd.at(10,35)=="Audio");
-    B(); A(); assert(lcd.at()=="Speaker");
+    B(); A(); B(); B(); A(); assert(lcd.at()=="Speaker");
     A(); assert(M5.Speaker.enabled); tick(200); assert(!M5.Speaker.enabled);
     holdB(); A(); assert(os.audio.volume()==40);
-    holdA(); A(); holdB(); A(); assert(lcd.at()=="Microphone");
+    holdA(); B(); B(); B(); A(); assert(lcd.at()=="Microphone");
     A(); tick(); assert(M5.Mic.enabled && os.audio.level()==50);
     holdA(); assert(!M5.Mic.enabled && !os.audio.listening());
-    B(); A(); A(); assert(lcd.at()=="Wi-Fi");
+    A(); assert(lcd.at()=="Wi-Fi");
     A(); const int clears=lcd.clears;
     B(); A(); B(); before=lcd.pixels; holdB(); assert(lcd.pixels-before==2*22*17);
     A(); assert(lcd.at(40,6)=="q" && lcd.clears==clears);
@@ -32,6 +31,9 @@ int main() {
     holdB(); A(); holdB(); A(); assert(lcd.at(40,6)=="* (1)");
     holdB(); A(); holdB(); A(); assert(WiFi.network=="q" && WiFi.password=="2");
     WiFi.link=WL_CONNECTED; tick(150); assert(lcd.at(10,28)=="Connected");
-    A(); holdA(); holdB(); A(); assert(lcd.at()=="Weather");
+    A(); holdA(); B(); B(); B(); B(); A(); assert(lcd.at()=="Time & weather");
+    holdA(); holdB(); holdB(); A(); assert(lcd.at()=="Appearance");
+    B(); A(); assert(lcd.brightness==51);
+    holdA(); holdA(); B(); B(); A(); assert(lcd.at(8,8)=="Notifications"); A(); assert(lcd.at()=="MA");
     puts("PASS: Stick 240x135 layout, A/B clicks and holds, apps, speaker, mic, masked Wi-Fi keyboard");
 }

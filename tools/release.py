@@ -12,8 +12,8 @@ from images import ROOT, DIST, ProjectConfig, target
 from sources import project_sources
 
 
-def check_partitions(table, capacity, app_size):
-    end, app_found = 0x9000, False
+def check_partitions(table, capacity, app_size, packages):
+    end, app_found, desks = 0x9000, False, False
     for pos in range(0, len(table), 32):
         magic, typ, sub, offset, size = struct.unpack_from('<HBBII', table, pos)
         if magic == 0xebeb:
@@ -25,9 +25,13 @@ def check_partitions(table, capacity, app_size):
         if typ == 0 and sub == 0x10:
             assert offset == 0x10000 and app_size <= size
             app_found = True
+        if table[pos+12:pos+28].rstrip(b'\0')==b'desks':
+            assert (typ,sub,size)==(1,2,0x20000)
+            assert offset=={4:0x310000,8:0x670000,16:0xc90000}[capacity>>20]
+            desks=True
     else:
         raise ValueError('Missing partition checksum')
-    assert app_found and end == capacity
+    assert app_found and end == capacity and desks==packages
 
 
 def check(config, env, version):
@@ -50,7 +54,7 @@ def check(config, env, version):
     for pos, path in ((offset,build/'bootloader.bin'), (0x8000,build/'partitions.bin'),
                       (0xe000,packages/'framework-arduinoespressif32/tools/partitions/boot_app0.bin')):
         assert blob[pos:pos+path.stat().st_size] == path.read_bytes(), path
-    check_partitions((build/'partitions.bin').read_bytes(), mb<<20, len(firmware))
+    check_partitions((build/'partitions.bin').read_bytes(), mb<<20, len(firmware), desktop!='Minimal')
     for part in (app, build/'bootloader.bin'):
         head = part.read_bytes()[:24]
         assert head[0] == 0xe9 and 1 << (head[3] >> 4) == mb, (env,head.hex())
@@ -63,10 +67,15 @@ def check(config, env, version):
     stick = 'stick' in env
     assert 'Ark::Boot::poll(' in symbols and b'Safe mode is loading' in firmware and b'Error code: K01' in firmware
     assert ('Aurora::begin()' in symbols) == ('ark_font_m11' in symbols) == (desktop=='Aurora')
-    assert ('lua_newstate' in symbols) == (desktop=='Installer')
+    assert ('lua_newstate' in symbols) == (desktop!='Minimal')
+    if desktop!='Minimal':
+        assert 'Desk::launcher' in symbols and b'https://urlsafe.github.io/ArkOS/apps/' in firmware
+        assert b'-- ArkApp/1|calculator|' not in firmware, 'Calculator must come from ArkStore'
     if desktop=='Installer':
         assert b'desks\0' in (build/'partitions.bin').read_bytes()
-        assert b'-- ArkOS/2|minimalaurora|' in firmware and b'-- ArkOS/2|aurora|' not in firmware
+        assert (ROOT/'desktops/minimalaurora.adesk').read_bytes()+b'\0' in firmware, 'stale recovery shell'
+        assert b'-- ArkOS/2|aurora|' not in firmware
+        assert b'https://urlsafe.github.io/ArkOS/desktops/v3/' in firmware and b'/arkos-desktops/v3/' in firmware
     assert ('Minimal::begin()' in symbols) == (desktop=='Minimal')
     assert ('::MA::begin()' in symbols) == (desktop=='MA' and not stick)
     assert ('StickMA::begin()' in symbols) == stick

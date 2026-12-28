@@ -1,7 +1,7 @@
 #pragma once
 #include <cassert>
 using esp_ping_handle_t = void*;
-constexpr int ESP_OK=0;
+#include <esp_err.h>
 enum {ESP_PING_PROF_REQUEST, ESP_PING_PROF_REPLY, ESP_PING_PROF_TIMEGAP};
 struct esp_ping_config_t { uint32_t count, interval_ms, timeout_ms; IPAddress target_addr; };
 #define ESP_PING_DEFAULT_CONFIG() {}

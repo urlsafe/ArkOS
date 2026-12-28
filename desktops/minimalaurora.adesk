@@ -1,36 +1,19 @@
 -- ArkOS/2|minimalaurora|MinimalAurora|ArkOS
--- No animation. Only the shortcut strip changes when you swipe.
+-- Recovery desktop: no timers, transitions or font loading.
 local a=ark
-local bg,card,fg,mint=0x09101a,0x192938,0xf1f7ff,0x61f3ca
-local names={'Settings','Wi-Fi','Bluetooth','Speaker','Mic','Weather'}
-local apps={'settings','wifi','bluetooth','speaker','mic','weather'}
-local keys={'apps','settings','weather'}
-local colors={mint,0x85baff,0xffc76e}
-local page,focus=0,0
-
-local function key(i)
-  local x=5+78*i
-  a.rect(x,87,74,25,i==focus and mint or card,4)
-  a.text(x+10,96,keys[i+1],i==focus and bg or fg)
-end
-
-local function strip()
-  for i=0,2 do
-    local x=8+i*72
-    a.rect(x,13,67,68,card)
-    a.rect(x+8,23,20,3,colors[i+1])
-    a.text(x+6,51,names[page*3+i+1],fg)
-  end
-  a.rect(10,171,232,20,bg)
-  a.text(11,177,page==0 and '01  /  System & network' or '02  /  Audio & weather',0x9fb2c3)
-end
+local fg,card=0xf1f7ff,0x192938
+local bg,mint,widgets
+local focus,count=0,0
+local keys={'apps','settings','arkstore','notifications'}
+local names={'Apps','Settings','ArkStore','Alerts'}
 
 local function clock()
+  if not widgets then return end
   if a.stick then
-    a.rect(6,21,232,57,bg)
+    a.rect(6,21,232,54,bg)
     a.text(9,25,a.info('time'),fg,3)
     a.text(120,32,a.info('date'),fg)
-    a.text(9,63,a.info('weather'),mint)
+    a.text(9,62,a.info('weather'),mint)
   else
     a.rect(8,94,306,69,bg)
     a.text(11,97,a.info('time'),fg,4)
@@ -38,16 +21,37 @@ local function clock()
     a.text(11,145,a.info('weather'),mint)
   end
 end
-
+local function selection()
+  a.rect(5,81,230,26,card,4)
+  a.text(13,90,names[focus+1] or a.app(focus-3),mint)
+  a.text(192,90,(focus+1)..'/'..(count+4),fg)
+end
 function draw()
+  local theme=a.info('theme')
+  bg=({0x09101a,0x050920,0x290d13})[theme+1]
+  mint=({0x61f3ca,0x88baff,0xffbd73})[theme+1]
+  widgets=a.info('widgets')
+  count=0
+  while count<6 and a.app(count+1) do count=count+1 end
+  if focus>=4+count then focus=0 end
   a.clear(bg)
   if a.stick then
     a.text(5,6,'MinimalAurora',mint)
-    for i=0,2 do key(i) end
-    a.text(5,122,'B: next    A: open    Hold A: desktops',fg)
+    a.text(203,6,a.info('brightness')..'%',fg)
+    selection()
+    a.text(5,118,'B: next    A: open    Hold A: desktops',fg)
   else
     a.text(251,30,'MA',mint,4)
-    strip()
+    for i=0,2 do
+      local name=i==0 and 'ArkStore' or a.app(i)
+      if name then
+        local x=6+i*70
+        a.rect(x,14,66,66,card)
+        a.rect(x+7,23,18,3,mint)
+        a.text(x+3,54,#name<=10 and name or 'App '..i,fg)
+      end
+    end
+    a.text(11,179,'Swipe down for notifications',mint)
     a.rect(0,204,320,36,card)
     for y=215,227,6 do a.rect(14,y,19,2,mint) end
     a.text(50,218,'Apps',fg)
@@ -62,22 +66,20 @@ function draw()
   clock()
   a.trace('home')
 end
-
 function event(kind,x,y)
   if kind=='minute' or kind=='weather' then clock()
   elseif a.stick then
     if kind=='next' or kind=='previous' then
-      local old=focus
-      focus=(focus+(kind=='next' and 1 or -1))%3
-      key(old) key(focus)
-    elseif kind=='select' then a.open(keys[focus+1]) end
-  elseif kind=='left' or kind=='right' then
-    page=1-page
-    strip()
-    a.trace('page '..(page+1))
+      focus=(focus+(kind=='next' and 1 or -1))%(count+4)
+      selection()
+    elseif kind=='select' then
+      if focus<4 then a.open(keys[focus+1]) else a.launch(focus-3) end
+    end
   elseif kind=='tap' then
     if y>=204 then a.open(x<160 and 'apps' or 'settings')
-    elseif y>=13 and y<81 and x>=8 and x<224 then a.open(apps[page*3+(x-8)//72+1])
-    elseif y>=132 and y<166 then a.open('weather') end
+    elseif y>=12 and y<89 and x>=4 and x<214 then
+      local i=(x-4)//70
+      if i==0 then a.open('arkstore') elseif a.app(i) then a.launch(i) end
+    end
   elseif kind=='home' then a.open('installer') end
 end

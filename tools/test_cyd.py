@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import multiprocessing
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -16,6 +17,7 @@ def main():
     parser.add_argument("--minimal", action="store_true")
     parser.add_argument("--ma", action="store_true", help="Minimal Aurora (no splash)")
     parser.add_argument('--installer', action='store_true', help='exercise offline setup and USB package installation')
+    parser.add_argument('--calculator', action='store_true', help='seed a virtual NVS app slot and test Calculator offline')
     parser.add_argument('--safe', action='store_true', help='test Check bypass and SafeMod instead of starting the desktop')
     parser.add_argument("--st7789", action="store_true")
     parser.add_argument("--e32r28t", action="store_true")
@@ -24,6 +26,8 @@ def main():
     parser.add_argument("--noise", type=int, default=0, help="XPT noise amplitude, requires the ArkOS emulator")
     parser.add_argument("--out", type=Path, default=Path(".pio/screenshots"))
     args = parser.parse_args()
+    if args.calculator and (args.minimal or args.safe or args.smoke):
+        parser.error('--calculator requires a full app-capable desktop scenario')
     if args.typing and (args.minimal or args.smoke):
         parser.error('--typing needs the full Aurora or MA scenario')
     args.out.mkdir(parents=True, exist_ok=True)
@@ -50,6 +54,16 @@ def exercise(args, state, restart=False):
     chip.ensure_efuse()
     if not restart:
         chip.flash(args.image.resolve())
+        if args.calculator:
+            from cydemu.flashimg import parse_partitions
+            part=next(p for p in parse_partitions(chip.read()[0x8000:0x9000]) if p['name']=='desks')
+            root=Path(state)
+            source=Path(__file__).resolve().parents[1]/'apps/calculator.apa'
+            (root/'calc.apa').write_bytes(source.read_bytes())
+            (root/'apps.csv').write_text('key,type,encoding,value\narkapps,namespace,,\napp0,file,binary,calc.apa\n',encoding='ascii')
+            subprocess.run([sys.executable,'-m','esp_idf_nvs_partition_gen','generate','apps.csv','desks.bin',hex(part['size'])],
+                           cwd=root,check=True)
+            chip.write_at(part['offset'],(root/'desks.bin').read_bytes(),'desks')
     # A small translation cache keeps the test usable alongside a compiler.
     device = Machine(get_board(board), chip.path, chip.efuse_path, extra_args=["-accel", "tcg,tb-size=32"])
     if args.noise:
@@ -93,20 +107,30 @@ def exercise(args, state, restart=False):
         (args.out / (name + ".png")).write_bytes(encode_png(w, h, rgb, 2))
         return rgb
 
-    def swipe(x, end):
+    def swipe(y, end):
         before = device.status()['display']['pixels_written']
-        device.touch_event(0, True, x, 135)
-        device.touch_event(32, True, (x + end)//2, 135)
-        device.touch_event(64, True, end, 135)
+        device.touch_event(0, True, 155, y)
+        device.touch_event(32, True, 155, (y + end)//2)
+        device.touch_event(64, True, 155, end)
         device.touch_event(96, False)
         advance(116)
         until(lambda s: s['display']['pixels_written']>before and s['display']['idle_virtual_ms']>=32,
               'swipe redraw')
         pixels = device.status()['display']['pixels_written'] - before
         print(f'Swipe: {pixels} pixels', flush=True)
-        assert 0 < pixels < 40000, 'page change must preserve the clock, weather and panel'
 
-    def tap(x, y):
+    def shade(name, original):
+        swipe(10, 175)
+        expect('[ui] Notifications')
+        assert shot(name+'-alerts') != original
+        swipe(185, 24)
+        restored=shot(name+'-restored')
+        # The clock may advance across a minute boundary during the gesture.
+        for y in range(12,84):
+            i=320*y*3
+            assert restored[i:i+210*3]==original[i:i+210*3], name
+
+    def tap(x, y, *, wait_draw=False):
         before = device.status()
         if hasattr(device, 'touch_series'):
             device.touch_series([(x,y)], 55, 80)
@@ -114,6 +138,11 @@ def exercise(args, state, restart=False):
             device.touch_event(0, True, x, y)
             device.touch_event(55, False)
         advance(78)
+        if wait_draw:
+            # Reading the NVS blob and compiling Lua can outlast the tap. The
+            # previously idle Home frame is not the first frame of the app.
+            until(lambda s: s['display']['pixels_written'] > before['display']['pixels_written'],
+                  f'first redraw at {x},{y}')
         until(lambda s: s['display']['idle_virtual_ms'] >= 20, f'tap at {x},{y}')
         after = device.status()
         samples = after["touch"]["conversions"] - before["touch"]["conversions"]
@@ -131,6 +160,22 @@ def exercise(args, state, restart=False):
         device.pin_event(0, device.pins["boot"], 0)
         device.pin_event(150, device.pins["boot"], 1)
         advance(200)
+
+    def calculator(name):
+        if not args.calculator: return
+        tap(110,40,wait_draw=True)
+        initial=shot(name+'-calculator')
+        tap(120,148)  # 5
+        five=shot(name+'-five')
+        assert five!=initial
+        tap(40,76)  # C
+        assert shot(name+'-cleared')==initial
+        for x,y in [(120,184),(280,184),(200,184),(280,220)]: tap(x,y)  # 2 + 3 =
+        assert shot(name+'-result')==five
+        shade(name+'-calc',five)
+        assert device.frame()[2]==five
+        tap(290,17)
+        assert shot(name+'-back')!=five
 
     version = json.loads((Path(__file__).resolve().parents[1]/'lib/ArkOS/library.json').read_text('utf8'))['version']
     expect('[boot] Check')
@@ -163,6 +208,7 @@ def exercise(args, state, restart=False):
             expect('[installer] starting aurora')
             expect('[ui] home')
             shot('offline-reboot')
+            calculator('reboot')
             return
         shot('installer')
         tap(100,51)
@@ -173,9 +219,8 @@ def exercise(args, state, restart=False):
         tap(100,86)
         expect('[ui] home')
         expect('[installer] starting minimalaurora')
-        shot('minimal-aurora')
-        swipe(260,55)
-        expect('[ui] page 2')
+        shade('ma',shot('minimal-aurora'))
+        calculator('ma')
         def reopen():
             tap(299,222)
             expect('[ui] Settings')
@@ -210,12 +255,8 @@ def exercise(args, state, restart=False):
         install('aurora')
         expect('[installer] starting aurora')
         expect('[ui] home')
-        shot('aurora')
-        advance(100)
-        swipe(260,55)
-        expect('[ui] page 2')
-        swipe(55,260)
-        expect('[ui] page 1')
+        shade('aurora',shot('aurora'))
+        calculator('aurora')
         reopen()
         install('ember',corrupt=True)
         expect('[installer] menu')
@@ -243,38 +284,40 @@ def exercise(args, state, restart=False):
             shot("boot", 0)
         expect("[ui] home")
         home = shot("home")
-        swipe(260, 55)
-        expect('[ui] page 2')
-        assert shot('page2')[:320*90*3] != home[:320*90*3]
-        if not args.smoke:
-            tap(179, 40)
-            expect('[ui] Weather')
-            shot('weather')
-            tap(296, 20)
-            expect('[ui] home')
-        swipe(55, 260)
-        expect('[ui] page 1')
-        assert shot('page1')[:320*90*3] == home[:320*90*3]
+        shade('home',home)
+        calculator('native')
         tap(299, 222)
         expect("[ui] Settings")
         shot("settings")
         if args.smoke:
             print(f'Passed smoke: {board}, {args.image}', flush=True)
             return
-        tap(160, 182)
+        tap(74, 145)
+        expect('[ui] Time & weather')
+        shot('weather')
+        tap(296, 20)
+        expect('[ui] Settings')
+        tap(220, 145)
+        expect('[ui] Appearance')
+        appearance=shot('appearance')
+        tap(100, 64)
+        assert shot('theme')!=appearance
+        tap(296, 20)
+        expect('[ui] Settings')
+        tap(76, 182)
         expect('[ui] About')
         shot('about')
         tap(296, 20)
         expect('[ui] Settings')
-        tap(283, 28)
-        expect("[ui] home")
-        tap(109, 40)
+        tap(80, 60)
         expect("[ui] Wi-Fi")
         wifi = shot("wifi")
         tap(160, 170)
         keyboard = shot("keyboard")
         assert keyboard != wifi
         if args.typing:
+            shade('keyboard',keyboard)
+            assert device.frame()[2][:320*204*3]==keyboard[:320*204*3]
             # Do not wait for the UI to settle between keys: a real user doesn't.
             # Compare the resulting LCD pixels with a deliberately slow sequence.
             field = 320 * 40 * 3
@@ -337,15 +380,22 @@ def exercise(args, state, restart=False):
             assert device.frame()[2][:field] == password[:field]
         boot_button()
         expect("[ui] home")
-        tap(179, 40)
+        tap(299, 222)
+        expect('[ui] Settings')
+        tap(229, 62)
         expect("[ui] Bluetooth")
         shot("bluetooth")
         tap(21, 222)
         expect('[ui] Apps')
-        menu = shot('menu')
-        tap(55, 113)
-        assert shot('audio') != menu
-        tap(204, 76)
+        menu=shot('menu')
+        tap(55, 57)
+        offline=shot('arkstore-offline')
+        assert offline!=menu
+        tap(296,20)
+        expect('[ui] home')
+        tap(299,222)
+        expect('[ui] Settings')
+        tap(65,104)
         expect('[ui] Speaker')
         level = shot('speaker')
         tap(265, 168)
@@ -354,13 +404,13 @@ def exercise(args, state, restart=False):
         assert device.frame()[2][:320*135*3] == level[:320*135*3]
         tap(299, 222)
         expect('[ui] Settings')
-        tap(225, 128)
+        tap(225, 105)
         expect('[ui] Microphone')
         shot('microphone')
         tap(160, 222)
         expect("[ui] home")
         tap(39, 40)
-        expect("[ui] Settings")
+        assert shot('shortcut-offline')==offline
     assert device.status()["touch"]["conversions"] > 0
     print(f"Passed: {board}, {args.image}", flush=True)
 

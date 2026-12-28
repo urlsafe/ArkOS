@@ -1,6 +1,7 @@
 #ifndef ARKOS_STICK
 #include <TouchDesktop.h>
 #include <Controls.h>
+#include <Launcher.h>
 
 using namespace Ark;
 using namespace Apps;
@@ -8,41 +9,41 @@ namespace {
 class MA final : public TouchDesktop {
 public:
     const char* name() const override { return "MA"; }
-    void begin() override { show(Screen::Home); }
+    void begin() override { appearance().load(); Desk::launcher.scan(); show(Screen::Home); }
 private:
+    uint16_t background() const {
+        const uint16_t palette[]={Background,0x08cb,0x2804};
+        return palette[appearance().theme];
+    }
     void drawDesktop() override {
         auto& d = os.display;
-        d.fillRect(0,0,320,204,Background);
-        label("MA",267,29,Mint,Background,MC_DATUM,4);
-        drawTime(false);
-        refreshPage();
-    }
-    void refreshPage() override {
-        auto& d = os.display;
-        const char* const tiles[][3] = {{"Settings","Wi-Fi","Bluetooth"},{"Speaker","Mic","Weather"}};
-        const uint16_t colors[] = {Mint,Blue,Amber};
-        for (int i=0;i<3;++i) {
-            const int x = 7 + i*70;
-            d.fillRect(x,14,64,68,Card);
-            d.fillRect(x+8,23,19,3,colors[i]);
-            label(tiles[_page][i],x+32,55,White,Card);
+        d.fillRect(0,0,320,204,background());
+        label("MA",267,29,Mint,background(),MC_DATUM,4);
+        for (int i=0;i<=min(2,Desk::launcher.count());++i) {
+            const int x=6+70*i;
+            d.fillRect(x,14,66,66,Card);
+            d.fillRect(x+7,23,18,3,i?Blue:Mint);
+            char name[11];
+            snprintf(name,sizeof name,"%.10s",i?Desk::launcher.name(i-1):"ArkStore");
+            d.setTextDatum(TL_DATUM); d.setTextColor(White,Card);
+            d.drawString(name,x+3,54,1);
         }
-        d.fillRect(10,175,232,20,Background);
-        label(_page?"02   /   Audio & weather":"01   /   System & network",12,185,Muted,Background,ML_DATUM);
-        for (int i=0;i<2;++i) d.fillRect(251+29*i,183,24,4,i==_page?Mint:Highlight);
+        drawTime(false);
+        label("Swipe down for notifications",12,185,Muted,background(),ML_DATUM);
     }
     void refreshClock() override { drawTime(true); }
     void drawTime(bool erase) {
+        if (!appearance().widgets) return;
         auto& d = os.display;
         char line[48];
-        if (erase) d.fillRect(218,45,102,38,Background);
+        if (erase) d.fillRect(218,45,102,38,background());
         os.clock.timeStr(line,sizeof line);
-        label(line,267,62,White,Background,MC_DATUM,4);
-        if (erase) d.fillRect(10,100,300,61,Background);
+        label(line,267,62,White,background(),MC_DATUM,4);
+        if (erase) d.fillRect(10,100,300,61,background());
         os.clock.dateStr(line,sizeof line);
-        label(line,12,113,Blue,Background,ML_DATUM);
+        label(line,12,113,Blue,background(),ML_DATUM);
         os.weather.summary(line,sizeof line);
-        label(line,12,141,White,Background,ML_DATUM);
+        label(line,12,141,White,background(),ML_DATUM);
     }
     void drawPanel() override {
         auto& d = os.display;

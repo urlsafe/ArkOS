@@ -1,6 +1,7 @@
 #ifndef ARKOS_STICK
 #include "TouchDesktop.h"
 #include "Controls.h"
+#include "Launcher.h"
 #ifdef ARKOS_INSTALLER
 namespace Desk { void openInstaller(); }
 #endif
@@ -9,30 +10,11 @@ using namespace Ark;
 namespace Apps {
 namespace {
 const char* const names[] = {"Boot", "Home", "Apps", "Settings", "Wi-Fi", "Bluetooth", "Speaker",
-                              "Microphone", "Weather", "About"};
-const char* const groups[] = {"Network", "Audio", "System"};
+                              "Microphone", "Time & weather", "About", "Appearance"};
 constexpr uint16_t accents[] = {Mint, Blue, Amber, 0xe47c};
 }
 
 const char* TouchDesktop::title() const { return names[int(_screen)]; }
-
-void TouchDesktop::drawMenu(int previous) {
-    if (previous < 0) header("Apps");
-    const char* const choices[][2] = {{"Wi-Fi", "Bluetooth"}, {"Speaker", "Microphone"}, {"Weather", "Settings"}};
-    for (int i=0; i<3; ++i) {
-        if (previous >= 0 && previous != i && _group != i) continue;
-        const int y = 43 + i*50;
-        button(9,y,105,48,groups[i],_group==i);
-        if (_group==i) os.display.fillRoundRect(12,y+11,4,26,2,Mint);
-    }
-    for (int i=0; i<2; ++i) {
-        const int y = 45+i*75;
-        os.display.fillRoundRect(124,y,185,69,10,Card);
-        os.display.fillCircle(143,y+34,4,accents[_group]);
-        label(choices[_group][i],157,y+34,White,Card,ML_DATUM);
-        label(">",289,y+34,Muted,Card);
-    }
-}
 
 void TouchDesktop::drawSettings(int changed) {
     if (changed < 0) header("Settings");
@@ -45,20 +27,35 @@ void TouchDesktop::drawSettings(int changed) {
         os.audio.listening()?"Active":"Off"};
     for (int i=0; i<4; ++i) {
         if (changed >= 0 && i != changed) continue;
-        const int x = 10 + i%2*154, y = 44 + i/2*61;
-        d.fillRoundRect(x,y,146,55,9,Card);
-        d.fillRoundRect(x+10,y+11,4,33,2,accents[i]);
-        label(names[int(Screen::Wifi)+i],x+24,y+16,White,Card,ML_DATUM);
-        label(status[i],x+24,y+37,Muted,Card,ML_DATUM);
+        const int x = 10 + i%2*154, y = 42 + i/2*43;
+        d.fillRoundRect(x,y,146,39,7,Card);
+        d.fillRoundRect(x+9,y+8,3,23,1,accents[i]);
+        label(names[int(Screen::Wifi)+i],x+20,y+11,White,Card,ML_DATUM);
+        label(status[i],x+20,y+27,Muted,Card,ML_DATUM);
     }
     if (changed < 0) {
+        button(8,128,152,34,"Time & weather");
+        button(160,128,152,34,"Appearance");
 #ifdef ARKOS_INSTALLER
-        button(8,165,152,37,"About ArkOS");
-        button(160,165,152,37,"Desktops   >",true);
+        button(8,164,152,36,"About ArkOS");
+        button(160,164,152,36,"Desktops   >",true);
 #else
-        button(8,165,304,37,"About ArkOS   >");
+        button(8,164,304,36,"About ArkOS   >");
 #endif
     }
+}
+
+void TouchDesktop::drawAppearance() {
+    header("Appearance");
+    auto& look = appearance();
+    char row[36];
+    snprintf(row,sizeof row,"Theme: %s",look.themeName());
+    button(10,44,300,44,row);
+    snprintf(row,sizeof row,"Brightness: %u%%",look.brightnessPercent());
+    button(10,96,60,44,"-");
+    label(row,160,118);
+    button(250,96,60,44,"+");
+    button(10,148,300,44,look.widgets?"Home widgets: On":"Home widgets: Off");
 }
 
 void TouchDesktop::meter() {
@@ -98,8 +95,8 @@ void TouchDesktop::drawAudio(bool update) {
 }
 
 void TouchDesktop::drawWeather(bool update) {
-    if (update) os.display.fillRect(0,53,320,76,Background);
-    else header("Weather");
+    if (update) os.display.fillRect(0,48,320,90,Background);
+    else header(title());
     char text[52];
     os.weather.summary(text,sizeof text);
     label(text,160,65,Mint);
@@ -109,19 +106,31 @@ void TouchDesktop::drawWeather(bool update) {
     snprintf(text,sizeof text,"%s   %s   UTC%c%02d:%02d",clock,os.clock.synced()?"NTP":"Build time",
              minutes<0?'-':'+',abs(minutes)/60,abs(minutes)%60);
     label(text,160,92);
-    label(os.weather.valid()?os.weather.status():"Weather by Open-Meteo",160,118,Muted);
+    os.clock.dateStr(text,sizeof text);
+    label(text,160,113);
+    label(os.weather.valid()?os.weather.status():"Weather by Open-Meteo",160,132,Muted);
     button(12,148,296,44,os.wifi.connected()?"Refresh":"Wi-Fi",true);
 }
 
 void TouchDesktop::show(Screen screen) {
     if (_screen == Screen::Mic) os.audio.monitor(false);
     if (radio()) _radios.close();
+    _back = screen<Screen::Wifi ? Screen::Home :
+        screen==Screen::Wifi && _screen==Screen::Weather ? Screen::Weather : Screen::Settings;
     _screen = screen;
     _notice = nullptr;
-    _x = _icon = -1;
+    _x = -1;
+    if (radio()) {
+        drawPanel();
+        _radios.open(screen==Screen::Wifi);
+    } else repaint();
+    Serial.printf("[ui] %s\n",screen==Screen::Home ? "home" : title());
+}
+
+void TouchDesktop::repaint() {
     drawPanel();
     switch (_screen) {
-        case Screen::Menu: drawMenu(); break;
+        case Screen::Menu: Desk::launcher.menu(); break;
         case Screen::Settings: drawSettings(); break;
         case Screen::About:
             header("About ArkOS");
@@ -131,18 +140,12 @@ void TouchDesktop::show(Screen screen) {
             label(name(),160,154,Muted,Card);
             break;
         case Screen::Weather: drawWeather(); break;
+        case Screen::Appearance: drawAppearance(); break;
         case Screen::Mic: case Screen::Speaker: drawAudio(); break;
-        case Screen::Wifi: case Screen::Bluetooth: _radios.open(screen==Screen::Wifi); break;
+        case Screen::Wifi: case Screen::Bluetooth: _radios.redraw(); break;
         case Screen::Home: drawDesktop(); break;
         default: break;
     }
-    Serial.printf("[ui] %s\n",screen==Screen::Home ? "home" : title());
-}
-
-void TouchDesktop::changePage() {
-    _page ^= 1;
-    refreshPage();
-    _icon = -1;
 }
 
 void TouchDesktop::tap(int x, int y) {
@@ -153,37 +156,33 @@ void TouchDesktop::tap(int x, int y) {
         return;
     }
     if (_screen == Screen::Home) {
-        if (x >= 4 && x < 214 && y >= 10 && y <= 89) {
-            const Screen pages[][3] = {{Screen::Settings,Screen::Wifi,Screen::Bluetooth},
-                                       {Screen::Speaker,Screen::Mic,Screen::Weather}};
-            show(pages[_page][(x-4)/70]);
-        } else if (y >= 170) {
-            changePage();
-            Serial.println("[ui] home");
-        } else if (x >= 214 || y >= 90) show(Screen::Weather);
+        if (x>=4 && x<214 && y>=12 && y<89) {
+            int i=(x-4)/70;
+            if (!i) Desk::launcher.shop();
+            else if (Desk::launcher.name(i-1)) Desk::launcher.launch(i-1);
+        }
         return;
     }
-    if (y < 39 && x >= 276) { show(_screen==Screen::About?Screen::Settings:Screen::Home); return; }
+    if (y < 39 && x >= 276) { show(_back); return; }
     if (radio()) { _radios.tap(x,y); return; }
-    if (_screen == Screen::Menu && y >= 43 && y < 193) {
-        if (x < 120) {
-            const int previous = _group;
-            _group = (y-43)/50;
-            if (previous != _group) drawMenu(previous);
-        }
-        else {
-            const Screen apps[][2] = {{Screen::Wifi,Screen::Bluetooth},{Screen::Speaker,Screen::Mic},
-                                      {Screen::Weather,Screen::Settings}};
-            show(apps[_group][(y-43)/75]);
-        }
-    } else if (_screen==Screen::Settings && y >= 42) {
-        if (y >= 165) {
+    if (_screen==Screen::Settings && y >= 42 && y < 200) {
+        if (y >= 164) {
 #ifdef ARKOS_INSTALLER
             if (x>=160) { Desk::openInstaller(); return; }
 #endif
             show(Screen::About);
         }
-        else show(Screen(int(Screen::Wifi) + (x>=160) + (y>=102 ? 2:0)));
+        else if (y >= 128) show(x<160 ? Screen::Weather : Screen::Appearance);
+        else show(Screen(int(Screen::Wifi) + (x>=160) + (y>=85 ? 2:0)));
+    } else if (_screen==Screen::Appearance) {
+        auto& look=appearance();
+        if (y>=44 && y<88) look.theme=(look.theme+1)%3;
+        else if (y>=96 && y<140 && (x<70 || x>=250)) {
+            look.light=constrain(int(look.light)+(x<70?-1:1),0,4); look.applyLight();
+        } else if (y>=148 && y<192) look.widgets=!look.widgets;
+        else return;
+        drawAppearance();
+        if (!look.save()) label("Could not save",160,196,Amber);
     } else if (y >= 148 && y < 192 && x>=12 && x<308) {
         if (_screen==Screen::Speaker) {
             _notice = nullptr;
@@ -202,36 +201,42 @@ void TouchDesktop::tap(int x, int y) {
 
 void TouchDesktop::cancel() {
     if (radio()) _radios.unpress();
-    if (_icon != -1) pressIcon(_icon,false);
-    _x = _icon = -1;
+    _x = -1;
 }
 
 void TouchDesktop::onEvent(const Event& e) {
+    if (_notifications.visible()) {
+        if (_notifications.event(e)) {
+            if (Desk::launcher.active()) Desk::launcher.repaint();
+            else repaint();
+        }
+        return;
+    }
+    if (hostsNotifications() && Notifications::gesture(e)) {
+        cancel();
+        if (Desk::launcher.active()) Desk::launcher.event({EventType::Cancel,e.x,e.y});
+        _notifications.open(); return;
+    }
+    if (Desk::launcher.active()) {
+        Desk::launcher.event(e);
+        if (!Desk::launcher.active()) show(Screen::Home);
+        return;
+    }
     switch (e.type) {
         case EventType::Down:
             _x = e.x; _y = e.y;
             if (radio()) _radios.press(_x,_y);
-            else if (_screen==Screen::Home && _x>=4 && _x<214 && _y>=10 && _y<=89) {
-                _icon = (_x-4)/70;
-                pressIcon(_icon,true);
-            }
             break;
         case EventType::Tap:
             if (_x >= 0) {
                 if (radio()) _radios.unpress();
                 tap(_x,_y);
-                _x = _icon = -1;
+                _x = -1;
             }
             break;
         case EventType::SwipeLeft: case EventType::SwipeRight:
-            if (_screen==Screen::Home && _x>=0 && _y<204) {
-                changePage();
-                Serial.printf("[ui] page %d\n",_page+1);
-                _x = _icon = -1;
-            } else cancel(); // a drag on the keyboard must not navigate
-            break;
-        case EventType::Cancel: cancel(); break;
-        case EventType::Home: _page = 0; show(Screen::Home); break;
+        case EventType::Cancel: case EventType::SwipeDown: case EventType::SwipeUp: cancel(); break;
+        case EventType::Home: show(Screen::Home); break;
         case EventType::Minute: case EventType::WeatherChanged:
             if (_screen==Screen::Home) refreshClock();
             if (_screen==Screen::Weather) drawWeather(true);
@@ -248,6 +253,12 @@ void TouchDesktop::onEvent(const Event& e) {
 }
 
 void TouchDesktop::tick(uint32_t now) {
+    if (_notifications.visible()) return;
+    if (Desk::launcher.active()) {
+        Desk::launcher.tick(now);
+        if (!Desk::launcher.active()) show(Screen::Home);
+        return;
+    }
     if (_screen!=Screen::Mic || now-_lastMeter < 100) return;
     _lastMeter = now;
     meter();

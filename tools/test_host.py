@@ -13,7 +13,7 @@ FAKES = ROOT/'tests/host'
 
 
 def run(*args):
-    subprocess.run(args, cwd=ROOT, check=True)
+    subprocess.run(args, cwd=ROOT, check=True, timeout=120)
 
 
 def main():
@@ -43,6 +43,7 @@ def main():
         run(target,*(sys.argv[1:] if name=='services' else []))
     apps=ROOT/'lib/ArkApps/src'
     desks.build(OUT/'shop')
+    desks.build(OUT/'apps',apps=True)
     data=(OUT/'shop/minimalaurora.adesk').read_bytes()
     (OUT/'Recovery.h').write_text('static const char recovery[] = {'+','.join(map(str,data))+',0};\n')
     installer=ROOT/'src/desktops/Installer'
@@ -52,20 +53,20 @@ def main():
         obj=OUT/(source.stem+'.o')
         run('gcc','-c',source,'-o',obj)
         runtime.append(obj)
+    ui=['-I'+str(lua),'-I'+str(apps),*apps.glob('*.cpp'),*runtime]
     for stick in [True,False]:
         target=OUT/(('installer-stick' if stick else 'installer-touch')+suffix)
-        platform=['-DARKOS_STICK','-DARKOS_PLUS2',ROOT/'src/desktops/MA/Stick.cpp',*LIB.glob('*.cpp'),OUT/'cJSON.o'] if stick else [*apps.glob('*.cpp'),*objects]
-        run(*cpp,'-DARKOS_INSTALLER','-I'+str(lua),'-I'+str(apps),'-I'+str(installer),
-            FAKES/'installer.cpp',*installer.glob('*.cpp'),*platform,*runtime,'-o',target)
+        platform=['-DARKOS_STICK','-DARKOS_PLUS2',ROOT/'src/desktops/MA/Stick.cpp',*LIB.glob('*.cpp'),OUT/'cJSON.o'] if stick else objects
+        run(*cpp,'-DARKOS_INSTALLER',*ui,FAKES/'installer.cpp',*installer.glob('*.cpp'),*platform,'-o',target)
         run(target)
+        run(target,*sorted((ROOT/'apps').glob('*.apa')))
     target=OUT/('apps'+suffix)
-    run(*cpp,'-I'+str(apps),FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',
-        *apps.glob('*.cpp'),*objects,'-o',target)
+    run(*cpp,*ui,FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',*objects,'-o',target)
     run(target)
     for stick in ['ARKOS_PLUS2','ARKOS_STICKS3']:
         target=OUT/(stick+suffix)
         flags=['-DCONFIG_IDF_TARGET_ESP32S3'] if stick=='ARKOS_STICKS3' else []
-        run(*cpp,*flags,'-DARKOS_STICK','-D'+stick,'-I'+str(ROOT/'lib/ArkApps/src'),
+        run(*cpp,*flags,'-DARKOS_STICK','-D'+stick,*ui,
             FAKES/'stick.cpp',ROOT/'src/desktops/MA/Stick.cpp',*LIB.glob('*.cpp'),OUT/'cJSON.o','-o',target)
         run(target)
     target=OUT/('s3'+suffix)

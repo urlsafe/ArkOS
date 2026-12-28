@@ -17,13 +17,8 @@ private:
 
     // Desktop
     void drawDesktop() override;
-    void refreshPage() override;
     void refreshClock() override { drawClockWidget(true); }
-    void pressIcon(int i, bool down) override { drawDesktopCell(i,down); }
     void drawWallpaper(int rx, int ry, int rw, int rh);
-    void drawDesktopIcons();
-    void drawDesktopCell(int idx, bool pressed);
-    void drawIconTile(int idx, int x, int y, bool pressed);
     void drawClockWidget(bool refresh = false);
     void drawHint();
 

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <string>
 #include <cstdio>
+#include <cstdarg>
 #include <ctime>
 #include <algorithm>
 using std::min;
@@ -17,7 +18,15 @@ inline auto millis() { return ms; }
 inline void delay(int) {}
 struct StubSerial {
     std::string input, output;
-    void begin(int){} void printf(const char*, ...){}
+    void begin(int){}
+    void printf(const char* format, ...) {
+        char line[192];
+        va_list args;
+        va_start(args,format);
+        vsnprintf(line,sizeof line,format,args);
+        va_end(args);
+        output=line;
+    }
     void println(const char* s){output = s;}
     int available() { return input.size(); }
     int read() { int c = input.at(0); input.erase(0,1); return c; }

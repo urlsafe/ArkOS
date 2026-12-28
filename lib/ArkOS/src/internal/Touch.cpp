@@ -140,8 +140,14 @@ TouchEvent ArkTouch::poll(int16_t& x, int16_t& y) {
         const uint32_t held = now - _startMs;
         if (!_dragged && held >= 12 && held <= 2000) return TouchEvent::Tap;
         const int dx = x - _startX, dy = y - _startY;
-        if (held <= 1000 && abs(dx) >= 54 && abs(dx) >= abs(dy) * 2)
-            return dx < 0 ? TouchEvent::SwipeLeft : TouchEvent::SwipeRight;
+        if (held <= 1000) {
+            TouchEvent swipe = TouchEvent::Release;
+            if (abs(dx) >= 54 && abs(dx) >= abs(dy) * 2)
+                swipe = dx < 0 ? TouchEvent::SwipeLeft : TouchEvent::SwipeRight;
+            else if (abs(dy) >= 48 && abs(dy) >= abs(dx) * 2)
+                swipe = dy < 0 ? TouchEvent::SwipeUp : TouchEvent::SwipeDown;
+            if (swipe != TouchEvent::Release) { x = _startX; y = _startY; return swipe; }
+        }
         return TouchEvent::Release;
     }
     return TouchEvent::None;

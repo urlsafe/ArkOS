@@ -22,10 +22,11 @@ const char* text(cJSON* obj,const char* name) {
 }
 } // namespace
 
-bool parse(const char* data,size_t size,Profile& result) {
-    constexpr char prefix[]="-- ArkOS/2|";
-    if (!data || size<=sizeof prefix || size>MaxFile || memcmp(data,prefix,sizeof prefix-1)) return false;
-    const char* id=data+sizeof prefix-1;
+bool parse(const char* data,size_t size,Profile& result,bool app) {
+    const char* prefix=app?"-- ArkApp/1|":"-- ArkOS/2|";
+    size_t len=strlen(prefix);
+    if (!data || size<=len+1 || size>(app?MaxApp:MaxFile) || memcmp(data,prefix,len)) return false;
+    const char* id=data+len;
     const char* end=static_cast<const char*>(memchr(id,'\n',size-(id-data)));
     if (!end || end==id || end==data+size-1 || memchr(data,0,size)) return false;
     if (end[-1]=='\r') --end;
@@ -43,7 +44,7 @@ const Item* Catalog::find(const char* id) const {
     for (unsigned i=0;i<count;++i) if (!strcmp(id,items[i].id)) return &items[i];
     return nullptr;
 }
-bool catalog(const char* data,size_t size,Catalog& result) {
+bool catalog(const char* data,size_t size,Catalog& result,bool app) {
     result.count=0;
     if (!data || !size || size>MaxIndex) return false;
     int depth=0,fields=0;
@@ -59,7 +60,7 @@ bool catalog(const char* data,size_t size,Catalog& result) {
     if (depth || !cJSON_IsArray(doc.root)) return false;
     while (end<data+size && *end<=' ') ++end;
     const int count=cJSON_GetArraySize(doc.root);
-    if (end!=data+size || count<2 || count>int(MaxItems)) return false;
+    if (end!=data+size || count<1 || count>int(MaxItems)) return false;
     for (int i=0;i<count;++i) {
         auto o=cJSON_GetArrayItem(doc.root,i);
         auto& entry=result.items[i];
@@ -68,12 +69,12 @@ bool catalog(const char* data,size_t size,Catalog& result) {
         if (!cJSON_IsObject(o) || cJSON_GetArraySize(o)!=5 || !field(id,strlen(id),entry.id,true) ||
             !field(name,strlen(name),entry.name) || !field(author,strlen(author),entry.author) ||
             result.find(id) || strlen(hash)!=64 || strspn(hash,"0123456789abcdef")!=64 || !cJSON_IsNumber(bytes) ||
-            bytes->valueint<=0 || bytes->valueint>int(MaxFile) || bytes->valuedouble!=bytes->valueint) return false;
+            bytes->valueint<=0 || bytes->valueint>int(app?MaxApp:MaxFile) || bytes->valuedouble!=bytes->valueint) return false;
         entry.bytes=bytes->valueint;
         memcpy(entry.sha,hash,65);
         ++result.count;
     }
-    return result.find("aurora") && result.find("minimalaurora");
+    return app || (result.find("aurora") && result.find("minimalaurora"));
 }
 bool matches(const Item& item,const Profile& p,size_t size,const char* hash) {
     return item.bytes==size && !strcmp(item.id,p.id) && !strcmp(item.name,p.name) &&

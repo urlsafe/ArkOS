@@ -1,5 +1,5 @@
 #ifndef ARKOS_STICK
-#include "Package.h"
+#include <Package.h>
 #include <TouchDesktop.h>
 #include <Controls.h>
 
@@ -10,8 +10,10 @@ public:
     void begin() override {}
     const char* name() const override { return active.name; }
     void open(int id) { show(Screen(int(Screen::Menu)+id)); }
+    void restore() { repaint(); }
     bool home() const { return _screen==Screen::Home || _screen==Screen::Boot; }
 private:
+    bool hostsNotifications() const override { return false; }
     void drawDesktop() override {}
     void refreshClock() override {}
     void drawPanel() override {
@@ -34,6 +36,7 @@ Views views;
 }
 Ark::Desktop& systemApps() {return views;}
 void openApp(int id) {views.open(id);}
+void repaintSystemApp() {views.restore();}
 bool atHome() {return views.home();}
 } // namespace Desk
 #endif

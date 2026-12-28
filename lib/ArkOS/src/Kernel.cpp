@@ -134,6 +134,8 @@ void Kernel::loop() {
         case TouchEvent::Release: dispatch(EventType::Cancel, x, y); break;
         case TouchEvent::SwipeLeft: dispatch(EventType::SwipeLeft, x, y); break;
         case TouchEvent::SwipeRight: dispatch(EventType::SwipeRight, x, y); break;
+        case TouchEvent::SwipeDown: dispatch(EventType::SwipeDown, x, y); break;
+        case TouchEvent::SwipeUp: dispatch(EventType::SwipeUp, x, y); break;
         case TouchEvent::None:    break;
     }
 #endif

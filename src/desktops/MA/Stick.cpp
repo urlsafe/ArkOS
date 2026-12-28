@@ -1,19 +1,21 @@
 #ifdef ARKOS_STICK
 #include <ArkOS.h>
 #include <ArkKeyboard.h>
-#ifdef ARKOS_INSTALLER
-#include "../Installer/Package.h"
-#endif
+#include <Launcher.h>
+#include <SystemUI.h>
 
 using namespace Ark;
 namespace {
-constexpr uint16_t base = 0x0884, card = 0x19ca, mint = 0x47d9, ink = 0xffff, gray = 0x9d58;
-enum class Page { Home, Apps, Settings, Wifi, Bluetooth, Speaker, Mic, Weather, About, SSID, Password };
+uint16_t base=0x0884;
+constexpr uint16_t card = 0x19ca, mint = 0x47d9, ink = 0xffff, gray = 0x9d58;
+enum class Page { Home, Apps, Settings, Wifi, Bluetooth, Speaker, Mic, Weather, About, SSID, Password, Appearance, Installer };
 const char* const names[] = {"MA", "Apps", "Settings", "Wi-Fi", "Bluetooth", "Speaker", "Microphone",
-                             "Weather", "About", "SSID", "Key"};
-constexpr Page settings[] = {Page::Wifi, Page::Bluetooth, Page::Speaker, Page::Mic, Page::About};
-constexpr Page apps[][2] = {{Page::Wifi,Page::Bluetooth}, {Page::Speaker,Page::Mic}, {Page::Weather,Page::Settings}};
-const char* const groups[] = {"Network", "Audio", "System"};
+                             "Time & weather", "About", "SSID", "Key", "Appearance", "Desktops"};
+constexpr Page settings[] = {Page::Wifi, Page::Bluetooth, Page::Speaker, Page::Mic, Page::Weather, Page::Appearance,
+#ifdef ARKOS_INSTALLER
+    Page::Installer,
+#endif
+    Page::About};
 
 void text(int x, int y, const char* s, int scale=1, uint16_t fg=ink) {
     auto& lcd = os.display;
@@ -24,7 +26,8 @@ void text(int x, int y, const char* s, int scale=1, uint16_t fg=ink) {
 
 class StickMA final : public Desktop {
     Page page = Page::Home;
-    int focus = 0, group = 0, row = 0, column = -1;
+    int focus = 0, row = 0, column = -1;
+    Apps::Notifications shade;
     bool caps = false, symbols = false;
     char ssid[33]{}, key[65]{};
     const char* notice = nullptr;
@@ -32,9 +35,9 @@ class StickMA final : public Desktop {
     bool editing() const { return page == Page::SSID || page == Page::Password; }
     int count() const {
         switch (page) {
-            case Page::Home: return 3;
-            case Page::Apps: return 3;
-            case Page::Settings: return 5;
+            case Page::Home: return 4+Desk::launcher.count();
+            case Page::Appearance: return 3;
+            case Page::Settings: return sizeof settings/sizeof *settings;
             case Page::Wifi: return os.wifi.connected() ? 2 : 1;
             case Page::Bluetooth: return os.bluetooth.connected() ? 2 : 1;
             case Page::Speaker: return 3;
@@ -58,7 +61,7 @@ class StickMA final : public Desktop {
         draw();
     }
     void button(int i, const char* label, int y=88) {
-        int w = 234 / count();
+        int w = 234 / (page==Page::Home?3:count());
         int x = 4 + i*w;
         os.display.fillRoundRect(x, y, w-3, 24, 4, focus == i ? mint : card);
         text(x + (w - 3 - int(strlen(label))*6)/2, y+8, label, 1, focus == i ? base : ink);
@@ -115,14 +118,31 @@ class StickMA final : public Desktop {
         else keyboard(row,previous);
     }
     void drawFocus(int i) {
-        const char* const home[] = {"Apps","Settings","Weather"};
+        const char* const home[] = {"Apps","Settings","Alerts"};
         const char* const speaker[] = {"Test","-","+"};
         switch (page) {
-            case Page::Home: button(i,home[i]); break;
-            case Page::Apps: button(i,i ? names[int(apps[group][i-1])] : "Category >"); break;
-            case Page::Settings:
-                os.display.fillRoundRect(6,19+i*19,228,17,3,focus==i ? mint : card);
-                text(13,24+i*19,names[int(settings[i])],1,focus==i ? base : ink); break;
+            case Page::Home:
+                if (i<3) button(i,home[i]);
+                else if (i==3 || i==focus || (i==4 && focus<4)) {
+                    int x=i==3?4:120;
+                    os.display.fillRoundRect(x,61,114,22,4,i==focus?mint:card);
+                    text(x+6,68,i==3?"ArkStore":Desk::launcher.name(i-4),1,i==focus?base:ink);
+                }
+                break;
+            case Page::Settings: {
+                int x=5+116*(i%2), y=21+i/2*23;
+                os.display.fillRoundRect(x,y,113,20,3,focus==i ? mint : card);
+                text(x+6,y+6,names[int(settings[i])],1,focus==i ? base : ink); break;
+            }
+            case Page::Appearance: {
+                auto& look=Apps::appearance();
+                char label[34];
+                if (!i) snprintf(label,sizeof label,"Theme: %s",look.themeName());
+                else if (i==1) snprintf(label,sizeof label,"Brightness: %u%%",look.brightnessPercent());
+                else strcpy(label,look.widgets?"Home widgets: On":"Home widgets: Off");
+                os.display.fillRoundRect(6,20+i*26,228,23,3,focus==i?mint:card);
+                text(13,27+i*26,label,1,focus==i?base:ink); break;
+            }
             case Page::Speaker: button(i,speaker[i]); break;
             case Page::Wifi:
                 button(i,i ? (os.wifi.pingState()==PingState::Pending ? "Pinging..." : "Ping gateway") :
@@ -138,9 +158,11 @@ class StickMA final : public Desktop {
     }
     void draw() {
         auto& lcd = os.display;
+        const uint16_t palette[]={0x0884,0x08cb,0x2804};
+        base=palette[Apps::appearance().theme];
         lcd.fillScreen(base);
         text(5,6,names[int(page)],1,mint);
-        text(5,122,editing() ? "B: move  A: choose  Hold A: back" : "B: next   A: open   Hold A: home",1,gray);
+        text(5,122,editing() ? "B: move  A: choose  Hold A: back" : "B: next   A: open   Hold A: back",1,gray);
         if (editing()) { keyboard(); return; }
         char line[48];
         os.clock.timeStr(line,sizeof line);
@@ -148,14 +170,12 @@ class StickMA final : public Desktop {
         focus %= count();
         switch (page) {
             case Page::Home:
-                text(10,24,line,3);
+                if (!Apps::appearance().widgets) break;
+                text(10,22,line,2);
                 os.clock.dateStr(line,sizeof line);
-                text(126,33,line,1,gray);
+                text(126,26,line,1,gray);
                 os.weather.summary(line,sizeof line);
-                text(10,63,line,1,mint);
-                break;
-            case Page::Apps:
-                text(10,35,groups[group],2);
+                text(10,45,line,1,mint);
                 break;
             case Page::Wifi: {
                 const char* states[] = {"Off","Connecting","Connected","Disconnected","Failed","Timed out"};
@@ -189,16 +209,31 @@ class StickMA final : public Desktop {
             default: break;
         }
         for (int i=0; i<count(); ++i) drawFocus(i);
-        if (notice) text(10,74,notice,1,mint);
+        if (notice) text(10,page==Page::Appearance?103:74,notice,1,mint);
     }
     void select() {
         notice = nullptr;
         switch (page) {
-            case Page::Home: go(focus==0?Page::Apps:focus==1?Page::Settings:Page::Weather); return;
-            case Page::Settings: go(settings[focus]); return;
-            case Page::Apps:
-                if (focus) { go(apps[group][focus-1]); return; }
-                group = (group+1)%3; break;
+            case Page::Home:
+                if (!focus) Desk::launcher.menu();
+                else if (focus==1) go(Page::Settings);
+                else if (focus==2) shade.open();
+                else if (focus==3) Desk::launcher.shop();
+                else Desk::launcher.launch(focus-4);
+                return;
+            case Page::Settings:
+#ifdef ARKOS_INSTALLER
+                if (settings[focus]==Page::Installer) { Desk::openInstaller(); return; }
+#endif
+                go(settings[focus]); return;
+            case Page::Appearance: {
+                auto& look=Apps::appearance();
+                if (!focus) look.theme=(look.theme+1)%3;
+                else if (focus==1) { look.light=(look.light+1)%5; look.applyLight(); }
+                else look.widgets=!look.widgets;
+                if (!look.save()) notice="Could not save";
+                break;
+            }
             case Page::Wifi:
                 if (focus) { if (!os.wifi.ping(os.wifi.gateway())) notice = "Gateway unavailable"; }
                 else if (os.wifi.connected() || os.wifi.state()==WifiState::Connecting) os.wifi.disconnect();
@@ -225,21 +260,36 @@ class StickMA final : public Desktop {
 public:
 #ifdef ARKOS_INSTALLER
     void open(int app) { go(Page(int(Page::Apps)+app)); }
+    void restore() { draw(); }
     bool home() const { return page==Page::Home; }
     bool atWifi() const { return page==Page::Wifi; }
 #endif
     const char* name() const override { return "MA"; }
-    void begin() override { go(Page::Home); Serial.println("[ui] home"); }
+    void begin() override {
+        Apps::appearance().load(); Desk::launcher.scan();
+        go(Page::Home); Serial.println("[ui] home");
+    }
     void tick(uint32_t now) override {
+        if (shade.visible()) return;
+        if (Desk::launcher.active()) {
+            Desk::launcher.tick(now);
+            if (!Desk::launcher.active()) draw();
+            return;
+        }
         if (page == Page::Mic && os.audio.listening() && now-last >= 100) { meter(); last = now; }
     }
     void onEvent(const Event& e) override {
+        if (shade.visible()) { if (shade.event(e)) draw(); return; }
+        if (Desk::launcher.active()) {
+            Desk::launcher.event(e);
+            if (!Desk::launcher.active()) draw();
+            return;
+        }
         if (e.type == EventType::Home) {
             if (editing() && column >= 0) { int old = column; column = -1; keyboard(row,old,false); }
             else if (page == Page::Password) go(Page::SSID);
-#ifdef ARKOS_INSTALLER
             else if (page == Page::SSID) go(Page::Wifi);
-#endif
+            else if (page!=Page::Home && page!=Page::Settings) go(Page::Settings);
             else go(Page::Home);
         } else if (e.type == EventType::Select) select();
         else if (e.type == EventType::Next || e.type == EventType::Previous) {
@@ -250,7 +300,10 @@ public:
             const int oldRow = row, oldColumn = column, oldFocus = focus;
             index = (index + n + delta) % n;
             if (editing()) keyboard(oldRow,oldColumn,false);
-            else { drawFocus(oldFocus); drawFocus(focus); }
+            else {
+                drawFocus(oldFocus); drawFocus(focus);
+                if (page==Page::Home && oldFocus>4 && focus<4) drawFocus(4);
+            }
         } else if (!editing()) {
             if ((e.type == EventType::Minute || e.type == EventType::WeatherChanged) &&
                 page != Page::Home && page != Page::Weather) {
@@ -269,6 +322,7 @@ namespace Desk {
 static StickMA views;
 Desktop& systemApps() { return views; }
 void openApp(int id) { views.open(id); }
+void repaintSystemApp() { views.restore(); }
 bool atHome() { return views.home(); }
 bool atWifi() { return views.atWifi(); }
 }
