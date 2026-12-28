@@ -39,6 +39,9 @@ public:
     virtual const char* name() const = 0;
     // Validate saved state without starting the desktop. Native code is covered by the app digest.
     virtual bool check() { return true; }
+    virtual void serialLine(const char*) {}
+    virtual bool busy() const { return false; }
+    virtual bool healthy() const { return true; }
     void begin() override = 0;
 };
 
@@ -99,11 +102,14 @@ private:
     uint32_t _end = 0, _sampleAt = 0;
 };
 
-enum class WifiState : uint8_t { Off, Connecting, Connected, Disconnected, Failed, TimedOut };
+enum class WifiState : uint8_t { Off, Connecting, Connected, Disconnected, Failed, TimedOut, Scanning, Scanned, ScanFailed };
 enum class PingState : uint8_t { Idle, Pending, Reply, Timeout, Cancelled, Error };
 
 class Wifi {
 public:
+    bool scan();
+    int count() const { return _count; }
+    const char* network(int i) const { return i>=0 && i<_count ? _names[i] : nullptr; }
     // true = accepted. The connection completes asynchronously (WifiChanged).
     bool connect(const char* ssid, const char* password = nullptr, uint32_t timeoutMs = 15000);
     bool disconnect();  // also turn the radio off
@@ -123,6 +129,8 @@ private:
     void poll(uint32_t nowMs);
     bool finishPing();
     WifiState _state = WifiState::Off;
+    char _names[16][33]{};
+    int _count=0;
     uint32_t _started = 0, _timeout = 0, _lastPoll = 0;
     PingState _ping = PingState::Idle;
     uint32_t _pingMs = 0;
@@ -151,6 +159,7 @@ private:
     bool _enabled = false;
 };
 
+enum class Feature { Wifi, Bluetooth, Speaker, Mic, Weather, Count };
 class Kernel {
 public:
 #ifdef ARKOS_STICK
@@ -164,6 +173,8 @@ public:
     Audio audio;
     Wifi wifi;
     Bluetooth bluetooth;
+    bool enabled(Feature f) const { return !(_disabled & (1U<<unsigned(f))); }
+    void configure(uint8_t disabled) { _disabled=disabled; }
 
     bool attach(Module& module);  // before begin(); caller owns the object
     void begin(Desktop& desktop, bool diagnostics = false);
@@ -182,6 +193,7 @@ private:
     size_t _count = 0;
     Desktop* _desktop = nullptr;
     uint8_t _brightness = 0;
+    uint8_t _disabled = 0;
     bool _homeDown = false;
     uint32_t _minute = 0;
     WifiState _lastWifi = WifiState::Off;

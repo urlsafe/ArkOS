@@ -1,5 +1,6 @@
 #include "Launcher.h"
 #include "Store.h"
+#include "ZsaSH.h"
 #include <Preferences.h>
 #ifndef ARKOS_STICK
 #include "Controls.h"
@@ -28,6 +29,11 @@ int Launcher::find(const char* id) const {
     for (int i=0;i<total;++i) if (!strcmp(id,installed[i].id)) return i;
     return -1;
 }
+const char* Launcher::key(int i) const { return name(i)?keys[slots[i]]:nullptr; }
+bool Launcher::remove(int i) {
+    if (!key(i) || !ZsaSH::erase(key(i))) return false;
+    scan(); return true;
+}
 void Launcher::scan() {
     total=0;
     Preferences nv;
@@ -50,6 +56,7 @@ void Launcher::launch(int index) {
     nv.end();
     if (!ok) { show(Mode::Message,"Please reinstall this app"); return; }
     mode=Mode::Running;
+    running=index;
     result(startApplication(store.buffer,store.size));
 }
 void Launcher::menu() { show(Mode::Library); }
@@ -63,27 +70,31 @@ void Launcher::fetch(const Item* item) {
     else show(Mode::Fetch,item?"Downloading app...":"Loading apps...");
 }
 void Launcher::install() {
+    const char* error=installPackage();
+    show(Mode::Message,error?error:"Installed. Open from Home.");
+}
+const char* Launcher::installPackage(const char* hash) {
     Profile next{};
-    if (!parse(store.buffer,store.size,next,true) || !store.verify(store.buffer,store.size,next)) {
-        show(Mode::Message,"Integrity check failed"); return;
-    }
+    if (!parse(store.buffer,store.size,next,true) || !store.verify(store.buffer,store.size,next,hash))
+        return "Integrity check failed";
     int index=find(next.id);
-    if (index<0 && total>=Capacity) { show(Mode::Message,"Remove an app first"); return; }
+    if (index<0 && total>=Capacity) return "Remove an app first";
     int slot=0;
     if (index>=0) slot=slots[index];
     else while (slot<total && slots[slot]==slot) ++slot;
     bool valid=startApplication(store.buffer,store.size);
     endApplication();
-    if (!valid) { show(Mode::Message,"App failed its startup check"); return; }
-    Preferences nv;
-    bool saved=nv.begin("arkapps",false,"desks") && nv.putBytes(keys[slot],store.buffer,store.size)==store.size;
-    nv.end();
+    if (!valid) return "App failed its startup check";
+    bool saved=ZsaSH::save(keys[slot],store.buffer,store.size);
     if (saved) scan();
-    show(Mode::Message,saved?"Installed. Open from Home.":"Cannot save to flash");
+    return saved?nullptr:"Cannot save to flash";
 }
 void Launcher::result(bool success) {
     if (success && !appClosed()) return;
     endApplication();
+    if (!success && key(running) && ZsaSH::restore(key(running))) {
+        scan(); show(Mode::Message,"Previous app restored"); return;
+    }
     show(success?Mode::Closed:Mode::Message,success?nullptr:"Application stopped");
 }
 void Launcher::tick(uint32_t now) {
@@ -162,10 +173,7 @@ void Launcher::choose(int i) {
         else menu();
     } else if (mode==Mode::Remove) {
         if (i==0) { menu(); return; }
-        Preferences nv;
-        bool ok=nv.begin("arkapps",false,"desks") && nv.remove(keys[slots[selected]]);
-        nv.end();
-        if (ok) { scan(); menu(); }
+        if (remove(selected)) menu();
         else show(Mode::Message,"Cannot remove app");
     } else if (i==rows()-1) show(Mode::Closed);
     else if (i==min(3,entries()-first)) {

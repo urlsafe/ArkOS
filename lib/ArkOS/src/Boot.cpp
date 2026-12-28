@@ -1,10 +1,11 @@
 #include "Boot.h"
+#include "Firmware.h"
 #include "internal/BootBoard.h"
 
 namespace Ark { namespace Boot {
 namespace {
 #include "internal/Banners.h"
-static_assert(sizeof banners/sizeof *banners==unsigned(Screen::SetupError)+1,"missing banner");
+static_assert(sizeof banners/sizeof *banners==unsigned(Screen::Missing)+1,"missing banner");
 constexpr int width=ARK_SCREEN_W, height=ARK_SCREEN_H;
 
 void label(const char* s,int y) {
@@ -138,7 +139,8 @@ void show(Screen s,const char* body) {
                    (c=='[' || c==']')?unit:2*unit,c=='_'?2*unit:4*unit,0xffff);
     }
     if (body) message(body,top+art.rows*4*unit+(height==135?9:22));
-    constexpr const char* names[]={"Check","ArkOS","Kernel error","Desk Error","Panic","SafeMod","Destroyed","Warning","Setting up","Setting error"};
+    constexpr const char* names[]={"Check","ArkOS","Kernel error","Desk Error","Panic","SafeMod","Destroyed","Warning","Setting up","Setting error",
+        "hi","Setting Aurora","Init error","ZsaSH error","No Desk selected","Searching for SYA!","SYA! connected","SYA! not found"};
     Serial.printf("[boot] %s\n",names[unsigned(s)]);
     if (body) Serial.println(body);
 }
@@ -172,6 +174,7 @@ bool poll(Desktop& desktop) {
             break;
         case Screen::KernelError: case Screen::Panic:
             if (presses>=2) safe();
+            else if (elapsed>=4000 && Firmware::pending()) Firmware::reject();
             break;
         case Screen::DeskError:
             if (elapsed>=4000 || presses) enter(Screen::Ready);

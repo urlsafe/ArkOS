@@ -1,5 +1,6 @@
 #include "Package.h"
 #include "Launcher.h"
+#include "RunRun.h"
 #include "SystemUI.h"
 #if defined(ARDUINO) && defined(ARKOS_INSTALLER) && !defined(ARKOS_STICK)
 #include "../../../src/desktops/Aurora/fonts/ark_fonts.h"
@@ -267,6 +268,7 @@ bool call(lua_CFunction entry) {
     else if (vm.request==9) launcher.shop();
     else if (vm.request==8) openInstaller();
     else if (vm.request==0) launcher.menu();
+    else if (vm.request>=2 && vm.request<=6 && redirect(Ark::Feature(vm.request-2))) return true;
     else if (vm.request>=0) { vm.inApp=true; openApp(vm.request); }
 #endif
     return true;
@@ -278,13 +280,16 @@ void stopShell() {
     vm=Machine{};
 }
 const char* warning() { return violation; }
-bool checkSource(const char* data,size_t size) {
+bool checkSource(const char* data,size_t size,bool* lowMemory) {
     // Parsing never calls the chunk or installs an API. SafeMod can still be selected.
-    stopShell();
+    Machine saved=vm;
+    vm=Machine{};
     vm.L=lua_newstate(allocate,nullptr);
-    bool ok=vm.L && luaL_loadbufferx(vm.L,data,size,"@desktop.adesk","t")==LUA_OK;
+    int result=vm.L?luaL_loadbufferx(vm.L,data,size,"@desktop.adesk","t"):LUA_ERRMEM;
+    if (lowMemory) *lowMemory=result==LUA_ERRMEM;
     stopShell();
-    return ok;
+    vm=saved;
+    return result==LUA_OK;
 }
 bool startShell(const char* data,size_t size) {
     stopShell();

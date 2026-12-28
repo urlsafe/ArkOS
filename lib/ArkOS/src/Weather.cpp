@@ -104,7 +104,7 @@ void worker(void*) {
 
 namespace Ark {
 bool Weather::refresh() {
-    if (!_online || busy) return false;
+    if (!_online || busy || !os.enabled(Feature::Weather)) return false;
     _request = true;
     return true;
 }
@@ -132,7 +132,8 @@ bool Weather::poll(uint32_t now, bool online) {
             }
         }
     }
-    if (!online || busy) return previous != _state;
+    if (!os.enabled(Feature::Weather)) _state=WeatherState::Offline;
+    if (!online || busy || !os.enabled(Feature::Weather)) return previous != _state;
     const bool ready = os.clock.synced();
     if (_request || (_state == WeatherState::Current && now - _since >= 1800000) ||
         (_state == WeatherState::Failed && now - _since >= 60000)) {

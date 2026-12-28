@@ -17,11 +17,15 @@ void tap(int16_t x,int16_t y,int dx=0) {
 int main() {
     os.begin(desktop());
     auto& d=os.display;
-    auto open=[] {tap(298,222); tap(85,60); tap(160,170);};
+    auto networks=[] {tap(298,222); tap(85,60); tap(160,170);};
+    auto open=[&] {networks(); tap(155,181);};
     auto field=[&] {return d.at(66,20);};
     auto next=[] {tap(288,184);};
     auto back=[] {tap(30,20);};
     auto home=[] {tap(160,222);};
+    networks(); assert(os.wifi.count()==2 && d.at(160,60)=="Ark Lab");
+    tap(160,60); assert(d.at(12,20)=="< Key"); tap(16,88); next();
+    assert(WiFi.network=="Ark Lab" && WiFi.password=="q"); os.wifi.disconnect(); home();
     open(); next(); assert(d.at(12,20)=="SSID");
     tap(30,88,5); // release inside the neighbouring key
     assert(field()=="q");

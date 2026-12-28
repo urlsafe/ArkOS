@@ -28,6 +28,10 @@ def main():
     run('gcc','-c', OUT/'cJSON.c','-o',OUT/'cJSON.o')
     cpp = ['g++','-std=c++17','-I'+str(FAKES),'-I'+str(LIB),'-I'+str(OUT)]
     suffix = '.exe' if os.name=='nt' else ''
+    target=OUT/('ota'+suffix)
+    run(*cpp,'-DARDUINO_ARCH_ESP32','-DARKOS_S3_16MB','-DCONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=1',
+        FAKES/'ota.cpp',LIB/'Firmware.cpp','-o',target)
+    run(target)
     for flag in ['ARKOS_PANEL_ILI9341','ARKOS_E32R28T','ARKOS_S3_16MB']:
         target=OUT/('touch-'+flag+suffix)
         run(*cpp,'-DWITH_TOUCH','-D'+flag,FAKES/'touch.cpp',LIB/'internal/Touch.cpp','-o',target)
@@ -59,6 +63,7 @@ def main():
         platform=['-DARKOS_STICK','-DARKOS_PLUS2',ROOT/'src/desktops/MA/Stick.cpp',*LIB.glob('*.cpp'),OUT/'cJSON.o'] if stick else objects
         run(*cpp,'-DARKOS_INSTALLER',*ui,FAKES/'installer.cpp',*installer.glob('*.cpp'),*platform,'-o',target)
         run(target)
+        run(target,'--system')
         run(target,*sorted((ROOT/'apps').glob('*.apa')))
     target=OUT/('test-apps'+suffix)
     run(*cpp,*ui,FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',*objects,'-o',target)

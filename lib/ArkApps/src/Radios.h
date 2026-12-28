@@ -12,7 +12,10 @@ public:
     void refresh(Ark::EventType type);
     void redraw();
 private:
-    enum class Page { Wifi, Bluetooth, Ssid, Password };
+    enum class Page { Wifi, Bluetooth, Networks, Ssid, Password };
+    bool _picked=false;
+    int _first=0;
+    void networks(bool rescan=false);
     Page _page = Page::Wifi;
     char _ssid[33] = {};
     char _password[65] = {};

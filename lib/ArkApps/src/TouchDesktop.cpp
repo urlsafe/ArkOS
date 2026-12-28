@@ -2,6 +2,7 @@
 #include "TouchDesktop.h"
 #include "Controls.h"
 #include "Launcher.h"
+#include "RunRun.h"
 #ifdef ARKOS_INSTALLER
 namespace Desk { void openInstaller(); }
 #endif
@@ -31,7 +32,7 @@ void TouchDesktop::drawSettings(int changed) {
         d.fillRoundRect(x,y,146,39,7,Card);
         d.fillRoundRect(x+9,y+8,3,23,1,accents[i]);
         label(names[int(Screen::Wifi)+i],x+20,y+11,White,Card,ML_DATUM);
-        label(status[i],x+20,y+27,Muted,Card,ML_DATUM);
+        label(os.enabled(Feature(i))?status[i]:"Disabled",x+20,y+27,Muted,Card,ML_DATUM);
     }
     if (changed < 0) {
         button(8,128,152,34,"Time & weather");
@@ -113,6 +114,8 @@ void TouchDesktop::drawWeather(bool update) {
 }
 
 void TouchDesktop::show(Screen screen) {
+    if ((_screen==Screen::Settings || _screen==Screen::Weather) && screen>=Screen::Wifi && screen<=Screen::Weather &&
+        Desk::redirect(Feature(int(screen)-int(Screen::Wifi)))) return;
     if (_screen == Screen::Mic) os.audio.monitor(false);
     if (radio()) _radios.close();
     _back = screen<Screen::Wifi ? Screen::Home :

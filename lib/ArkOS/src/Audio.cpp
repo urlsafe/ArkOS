@@ -97,6 +97,7 @@ void Audio::setVolume(int percent) {
 }
 
 bool Audio::beep(uint16_t hz, uint16_t durationMs) {
+    if (!os.enabled(Feature::Speaker)) return false;
     if (_listening || !_volume || !durationMs || durationMs > 5000 || hz < 150 || hz > 5000) return false;
     if (_playing) { silence(); _playing = false; }
 #ifdef ARKOS_STICK
@@ -128,6 +129,7 @@ bool Audio::beep(uint16_t hz, uint16_t durationMs) {
 }
 
 bool Audio::monitor(bool enable) {
+    if (enable && !os.enabled(Feature::Mic)) return false;
     if (_listening == enable) return true;
     if (_playing) { silence(); _playing = false; }
     _level = 0;

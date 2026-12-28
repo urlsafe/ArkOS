@@ -33,15 +33,33 @@ void Radios::close() {
 
 void Radios::redraw() {
     if (_page == Page::Ssid || _page == Page::Password) drawKeyboard();
+    else if (_page==Page::Networks) networks();
     else drawStatus();
 }
 
 void Radios::refresh(EventType type) {
+    if (_page==Page::Networks && type==EventType::WifiChanged) networks();
     if ((_page == Page::Wifi && type != EventType::BluetoothChanged) ||
         (_page == Page::Bluetooth && type == EventType::BluetoothChanged)) {
         _notice = nullptr;
         drawStatus();
     }
+}
+
+void Radios::networks(bool rescan) {
+    auto& net=os.wifi;
+    _page=Page::Networks;
+    if (rescan) { _first=0; net.scan(); }
+    header("Choose Wi-Fi");
+    if (!net.count()) label(net.state()==WifiState::Scanning?"Scanning 2.4 GHz...":
+        net.state()==WifiState::ScanFailed?"Scan failed":"No visible networks",160,96,Muted);
+    for (int i=0;i<3 && i+_first<net.count();++i) {
+        char name[33]; strcpy(name,net.network(i+_first));
+        for (char* c=name;*c;++c) if (uint8_t(*c)<32) *c='?';
+        button(10,41+i*39,300,38,name);
+    }
+    button(10,160,100,41,"Rescan"); button(110,160,100,41,"Hidden");
+    if (net.count()>3) button(210,160,100,41,"More >",true);
 }
 
 void Radios::drawStatus() {
@@ -53,9 +71,9 @@ void Radios::drawStatus() {
     char line[64] = {};
     const auto& net = os.wifi;
     if (wifi) {
-        const char* detail = "Enter the name of a 2.4 GHz network";
+        const char* detail = "Choose a 2.4 GHz network";
         switch (net.state()) {
-            case WifiState::Off: break;
+            case WifiState::Off: case WifiState::Scanned: case WifiState::ScanFailed: case WifiState::Scanning: break;
             case WifiState::Failed: state = "Connection failed"; detail = "Check the network name and password"; break;
             case WifiState::TimedOut: state = "Timed out"; break;
             case WifiState::Disconnected: state = "Connection lost"; break;
@@ -108,6 +126,21 @@ void Radios::unpress() {
 }
 
 void Radios::tap(int x, int y) {
+    if (_page==Page::Networks) {
+        auto& net=os.wifi;
+        if (y<41 || y>=201 || x<10 || x>=310) return;
+        if (y>=160 && x<110) { networks(true); return; }
+        if (y>=160 && x>=210) {
+            _first=(_first+3<net.count())?_first+3:0; networks(); return;
+        }
+        _picked=y<160;
+        if (_picked && (y>=158 || !net.network(_first+(y-41)/39))) return;
+        if (net.state()==WifiState::Scanning) net.disconnect();
+        strcpy(_ssid,_picked?net.network(_first+(y-41)/39):"");
+        memset(_password,0,sizeof _password);
+        _caps=_symbols=false; _page=_picked?Page::Password:Page::Ssid;
+        drawKeyboard(); return;
+    }
     if (_page == Page::Ssid || _page == Page::Password) {
         // Use the key shown on contact. A few pixels of drift at lift-off
         // must not select the neighbouring key. The driver cancels drags.
@@ -129,9 +162,7 @@ void Radios::tap(int x, int y) {
     } else if (os.wifi.connected() || os.wifi.state() == WifiState::Connecting) {
         os.wifi.disconnect();
     } else {
-        _page = Page::Ssid;
-        _caps = _symbols = false;
-        drawKeyboard();
+        networks(true);
         return;
     }
     drawStatus();
@@ -190,6 +221,7 @@ void Radios::key(int x, int y) {
     const char* previous = keys();
     if (y < KeyY) {
         if (secret && x < 64) {
+            if (_picked) { close(); networks(); return; }
             _page = Page::Ssid;
             _caps = _symbols = false;
             drawKeyboard(previous);

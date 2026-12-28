@@ -9,6 +9,16 @@ namespace {
 constexpr int32_t Pending = -3, Error = -2, NoReply = -1;
 std::atomic<int32_t> completion{Pending};
 
+bool offlineStudio() {
+#if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_IDF_TARGET_ESP32) && !defined(ARKOS_STICK)
+    // The offline CYD Studio model has no PHY. Its virtual eFuse holds the
+    // locally administered address 02:41:52:4b:4f:53, distinct from factory MACs.
+    return ESP.getEfuseMac()==0x534f4b524102ULL;
+#else
+    return false;
+#endif
+}
+
 void pingEnded(esp_ping_handle_t session, void*) {
     uint32_t sent = 0, replies = 0, elapsed = 0;
     esp_ping_get_profile(session, ESP_PING_PROF_REQUEST, &sent, sizeof sent);
@@ -21,7 +31,26 @@ void pingEnded(esp_ping_handle_t session, void*) {
 
 namespace Ark {
 
+bool Wifi::scan() {
+    if (!os.enabled(Feature::Wifi) || connected() || _state==WifiState::Connecting) return false;
+    if (_state==WifiState::Scanning) return true;
+    _count=0;
+    if (offlineStudio()) {
+        strcpy(_names[_count++],"CYD Studio (offline)");
+        _state=WifiState::Scanned; return true;
+    }
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(false);
+    if (!WiFi.mode(WIFI_STA) || WiFi.scanNetworks(true)==WIFI_SCAN_FAILED) {
+        WiFi.mode(WIFI_OFF); _state=WifiState::ScanFailed; return false;
+    }
+    _started=millis(); _state=WifiState::Scanning;
+    return true;
+}
+
 bool Wifi::connect(const char* ssid, const char* password, uint32_t timeoutMs) {
+    if (!os.enabled(Feature::Wifi) || _state==WifiState::Scanning) return false;
+    if (offlineStudio()) { _state=WifiState::Failed; return false; }
     if (!ssid || !*ssid || strlen(ssid) > 32 || (password && strlen(password) > 64) ||
         !timeoutMs || _state == WifiState::Connecting || connected()) return false;
 
@@ -43,6 +72,21 @@ bool Wifi::connect(const char* ssid, const char* password, uint32_t timeoutMs) {
 }
 
 void Wifi::poll(uint32_t nowMs) {
+    if (_state==WifiState::Scanning) {
+        int found=WiFi.scanComplete();
+        if (found==WIFI_SCAN_RUNNING && nowMs-_started<15000) return;
+        // The ESP driver returns strongest signals first. Keep the original SSID bytes.
+        for (int i=0;i<found && _count<16;++i) {
+            String name=WiFi.SSID(i);
+            if (!name.length() || name.length()>32 || strlen(name.c_str())!=name.length()) continue;
+            int j=0;
+            while (j<_count && name!=_names[j]) ++j;
+            if (j==_count) strcpy(_names[_count++],name.c_str());
+        }
+        WiFi.scanDelete(); WiFi.mode(WIFI_OFF);
+        _state=found<0 ? WifiState::ScanFailed : WifiState::Scanned;
+        return;
+    }
     if (_state != WifiState::Connecting && !connected()) return;
     if (nowMs - _lastPoll < 100) return;
     _lastPoll = nowMs;
@@ -62,6 +106,7 @@ void Wifi::poll(uint32_t nowMs) {
 }
 
 bool Wifi::disconnect() {
+    if (_state==WifiState::Scanning) WiFi.scanDelete();
     if (_ping == PingState::Pending) _cancelPing = true;
     if (WiFi.getMode() != WIFI_OFF) WiFi.disconnect();
     const bool stopped = WiFi.mode(WIFI_OFF);

@@ -1,8 +1,16 @@
 #pragma once
 #include <IPAddress.h>
+#include <vector>
+enum { WIFI_SCAN_RUNNING=-1, WIFI_SCAN_FAILED=-2 };
 enum wl_status_t { WL_IDLE_STATUS, WL_CONNECTED, WL_NO_SSID_AVAIL, WL_CONNECT_FAILED };
 enum { WIFI_OFF, WIFI_STA };
 struct FakeWiFi {
+    std::vector<String> networks={"Ark Lab","","Ark Lab","Guest"};
+    int scanResult=4;
+    int scanNetworks(bool) { return WIFI_SCAN_RUNNING; }
+    int scanComplete() { return scanResult; }
+    void scanDelete() {}
+    String SSID(int i) { return networks.at(i); }
     bool saved=true, automatic=true;
     int radio=WIFI_OFF;
     std::string network, password;

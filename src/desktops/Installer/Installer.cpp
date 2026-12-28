@@ -3,6 +3,7 @@
 #include <Recovery.h>
 #include <Store.h>
 #include <Launcher.h>
+#include <ZsaSH.h>
 #include <SystemUI.h>
 #ifndef ARKOS_STICK
 #include <Controls.h>
@@ -44,8 +45,7 @@ class Installer final : public Ark::Desktop {
     bool checked=false;
     int focus=0, first=0, pressed=-1;
     uint32_t since=0;
-    char request[25]{}, command[150]{};
-    size_t used=0;
+    char request[25]{};
 #ifndef ARKOS_STICK
     Radios wifi;
 #endif
@@ -95,12 +95,13 @@ class Installer final : public Ark::Desktop {
     void menu(const char* status=nullptr) {
         stopShell();
         mode=Mode::Menu; focus=0; pressed=-1; autoStart=pending=receiving=false;
-        request[0]=0; used=0;
+        request[0]=0;
         draw(status);
         Serial.println("[installer] menu");
     }
-    void alert(bool runtime=true) {
+    void alert(bool runtime=true,bool rollback=true) {
         stopShell();
+        if (rollback && ZsaSH::restore("active")) installed=store.load();
         mode=Mode::Alert; autoStart=receiving=pending=false;
         const char* reason=runtime?warning():nullptr;
         if (reason) {
@@ -123,7 +124,7 @@ class Installer final : public Ark::Desktop {
     void save(const char* data, size_t size, const char* hash=nullptr) {
         if (!store.install(data,size,hash)) {
             if (hash) Serial.println("ARK:ERROR");
-            if (store.shellError) { alert(); return; }
+            if (store.shellError) { alert(true,false); return; }
             menu(store.error);
             return;
         }
@@ -132,13 +133,17 @@ class Installer final : public Ark::Desktop {
         launch(true);
     }
     void connect() {
+        if (!os.enabled(Ark::Feature::Wifi)) { menu("Wi-Fi disabled in SYA!"); return; }
         mode=Mode::Wifi;
 #ifdef ARKOS_STICK
         openApp(2);
+        if (!os.wifi.connected() && os.wifi.state()!=Ark::WifiState::Connecting)
+            systemApps().onEvent({EventType::Select,0,0});
 #else
         os.display.fillScreen(0);
         line("< Installer",10,221);
         wifi.open(true);
+        if (!os.wifi.connected() && os.wifi.state()!=Ark::WifiState::Connecting) wifi.tap(160,170);
 #endif
         Serial.println("[installer] Wi-Fi");
     }
@@ -192,7 +197,8 @@ class Installer final : public Ark::Desktop {
         }
     }
     // USB transfers are accepted only in Installer. One acknowledgment per 64 bytes.
-    void packet() {
+    void serialLine(const char* command) override {
+        if (mode!=Mode::Menu) return;
         if (!strcmp(command,"ARK:BEGIN")) {
             receiving=true; autoStart=false; store.size=0; store.item=nullptr; since=millis();
             Serial.println("ARK:READY"); return;
@@ -214,25 +220,14 @@ class Installer final : public Ark::Desktop {
         }
         receiving=false; Serial.println("ARK:ERROR");
     }
-    void usb() {
-        for (int i=0;i<160 && Serial.available();++i) {
-            const int c=Serial.read();
-            if (c<0) break;
-            if (c=='\n') {
-                command[used]=0; used=0; packet();
-                if (mode!=Mode::Menu) break;
-            } else if (c!='\r') {
-                if (used+1>=sizeof command || !c) { used=0; receiving=false; }
-                else command[used++]=char(c);
-            }
-        }
-    }
 public:
+    bool busy() const override { return receiving || mode==Mode::Fetch || mode==Mode::Wait; }
+    bool healthy() const override { return mode!=Mode::Alert && !autoStart; }
     const char* name() const override { return "ArkOS-Installer"; }
     bool check() override {
         checked=true;
         installed=store.load() && checkSource(store.buffer,store.size);
-        return installed || !store.size;
+        return installed || (!store.size && !store.selected());
     }
     void begin() override {
         Apps::appearance().load();
@@ -252,7 +247,6 @@ public:
         if (mode==Mode::Desktop) { if (!frame(now)) alert(); return; }
         if (mode==Mode::Menu) {
             if (receiving && now-since>=10000) { menu("USB timed out"); return; }
-            usb();
             if (autoStart && now-since>=1600) launch();
         } else if (mode==Mode::Wait) {
             if (!os.wifi.connected()) menu("Connection lost");

@@ -81,4 +81,5 @@ constexpr Banner banners[] = {
         "                         #                         "
         "                       __#                         "
     },
+#include "SetupBanners.h"
 };

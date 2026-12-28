@@ -22,7 +22,8 @@ int main() {
     A(); tick(); assert(M5.Mic.enabled && os.audio.level()==50);
     holdA(); assert(!M5.Mic.enabled && !os.audio.listening());
     A(); assert(lcd.at()=="Wi-Fi");
-    A(); const int clears=lcd.clears;
+    A(); tick(); assert(lcd.at()=="Choose Wi-Fi"); A(); assert(lcd.at()=="Key"); holdA();
+    holdB(); A(); assert(lcd.at()=="SSID"); const int clears=lcd.clears;
     B(); A(); B(); before=lcd.pixels; holdB(); assert(lcd.pixels-before==2*22*17);
     A(); assert(lcd.at(40,6)=="q" && lcd.clears==clears);
     holdB(); holdB(); A(); holdB(); A(); assert(lcd.at()=="Key");

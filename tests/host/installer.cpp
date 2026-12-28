@@ -13,6 +13,7 @@ TouchEvent ArkTouch::poll(int16_t&,int16_t&) {return TouchEvent::None;}
 #include <fstream>
 #include "Store.h"
 #include "Launcher.h"
+#include "Runtime.h"
 #include <Boot.h>
 #include <BootFixture.h>
 using namespace Ark;
@@ -198,7 +199,87 @@ static void appTests() {
     Desk::stopShell(); savedApps.clear(); apps.scan();
     puts("PASS: ArkStore, Calculator on both desktops, six slots, update, removal, NVS failures and VM isolation");
 }
+static void systemTests() {
+    using namespace Desk;
+    struct Alternative : Init {
+        int begins=0;
+        void begin(Desktop&) override { ++begins; }
+        Progress poll(uint32_t) override { return Progress::Ready; }
+    } custom;
+    auto& host=startup(desktop());
+    auto step=[&](uint32_t n=10) { ms+=n; host.tick(ms); };
+    auto button=[&] { host.onEvent({EventType::Select,0,0}); };
+    auto command=[&](const string& line,const string& expected="SYA:OK ") {
+        Serial.input="SYA:"+line+"\n"; Serial.output.clear();
+        step(); if (Serial.available()) step();
+        if (Serial.output.find(expected)==string::npos) fprintf(stderr,"%s: got %s, expected %s\n",line.substr(0,30).c_str(),Serial.output.c_str(),expected.c_str());
+        assert(Serial.output.find(expected)!=string::npos);
+    };
+    auto nextBoot=[&] {
+        auto& r=static_cast<Runtime&>(host);
+        r=Runtime{}; r.desk=&desktop(); r.begin();
+    };
+    host.begin(); assert(Serial.output.find("[boot] hi")!=string::npos);
+    step(2999); assert(savedUI["setup"].empty()); step(1);
+    assert(Serial.output.find("indexed")!=string::npos); step(1400); assert(savedUI["setup"].size()==2);
+    nextBoot(); step(); assert(Serial.output=="[installer] menu");
+    command("tree","Say hello"); command("hello","ArkOS/1"); command("tree");
+    command("set desktop off","Enter manage"); command("manage");
+    command("begin apa 8193","SYA:ERR"); command("begin firmware 80000","SYA:ERR");
+    command("begin apa 10"); command("data aa00"); command("end "+string(64,'0'),"Incomplete");
+    command("begin apa 10"); command(string(250,'a')+"SYA:set desktop off","Malformed");
+    auto upload=[&](const string& kind,const string& body,bool valid=true) {
+        expectedBody=body; expectedDigest=string(64,'f');
+        command("begin "+kind+" "+std::to_string(body.size()));
+        const char* hex="0123456789abcdef";
+        for (size_t i=0;i<body.size();) {
+            string packet="data ";
+            for (int j=0;j<96 && i<body.size();++j) {
+                uint8_t b=body[i++]; packet+=hex[b>>4]; packet+=hex[b&15];
+            }
+            command(packet,"SYA:OK "+std::to_string(i));
+        }
+        command("end "+(valid?expectedDigest:string(64,'0')),valid?"SYA:OK":"SYA:ERR");
+    };
+    auto calc=readFile("apps/calculator.apa");
+    auto ma=readFile("desktops/minimalaurora.adesk");
+    auto aurora=readFile("desktops/aurora.adesk");
+    upload("apa",calc,false); assert(savedApps["app0"].empty());
+    upload("apa",calc); upload("adesk",ma); upload("adesk",aurora);
+    assert(savedBlob==aurora && savedDesk["prev_active"]==ma);
+    savedBlob="bad"; command("check"); assert(savedBlob==ma);
+    upload("apa",calc+"\n-- update"); assert(savedApps["prev_app0"]==calc);
+    savedApps["app0"]="-- ArkApp/1|calculator|Calculator|Test\ninvalid +";
+    command("check"); assert(savedApps["app0"]==calc);
+    upload("apa","-- ArkApp/1|calculator|Calc|Test\nfunction draw() end function event() broken() end");
+    launcher.launch(0); launcher.event({EventType::Select,0,0});
+    assert(savedApps["app0"]==calc); launcher.event({EventType::Home,0,0});
+    upload("adesk",aurora); command("rollback @desktop"); assert(savedBlob==ma);
+    assert(store.selected()); savedBlob.clear(); assert(!desktop().check()); savedBlob=ma;
+    flashFull=true;
+    assert(!ZsaSH::save("active",aurora.data(),aurora.size()) && savedBlob==ma);
+    flashFull=false;
+    command("begin apa 12"); command("data 00"); step(9001);
+    command("data 11","SYA:ERR"); assert(savedApps["app0"]==calc);
+    command("route weather calculator"); command("set bluetooth off"); command("set desktop off");
+    assert(redirect(Feature::Weather) && launcher.active()); launcher.event({EventType::Home,0,0});
+    command("set init custom","SYA:ERR"); command("set guard custom","SYA:ERR");
+    nextBoot(); step(); assert(Serial.output.find("No Desk")!=string::npos);
+    assert(!os.bluetooth.start()); button(); step(12001); assert(os.brightness()>0);
+    command("hello"); step(2990); assert(os.brightness()>0); step(10); assert(os.brightness()==0);
+    command("tree"); command("set desktop on"); step(10001); assert(os.brightness()>0);
+    command("hello"); step(3100); command("remove calculator"); assert(savedApps["app0"].empty());
+    command("set guard off"); nextBoot(); step(); assert(!ZsaSH::restore("active"));
+    savedUI["guard"]="bad"; nextBoot(); assert(Serial.output.find("security system")!=string::npos);
+    button(); step(); assert(Serial.output=="[installer] menu");
+    savedUI["guard"].clear(); savedUI["init"]="broken"; nextBoot(); assert(Serial.output.find("faulty")!=string::npos);
+    button(); step(); savedUI["init"].clear(); savedUI["services"]="broken";
+    static_cast<Runtime&>(host).custom=&custom; host.begin(); step(); assert(custom.begins==1);
+    assert(savedUI["services"]!="broken");
+    puts("PASS: RunRun timing, custom Init, SYA! uploads, rollback, headless reconnect, guard bypass and settings recovery");
+}
 int main(int argc,char** argv) {
+    if (argc==2 && string(argv[1])=="--system") { systemTests(); return 0; }
     if (argc>1) {
         for (int i=1;i<argc;++i) {
             const string path=argv[i], data=readFile(path);
@@ -273,9 +354,9 @@ int main(int argc,char** argv) {
     auto A=[] { M5.BtnA.click=true; tick(); };
     auto B=[] { M5.BtnB.click=true; tick(); };
     auto back=[] { M5.BtnA.hold=true; tick(); };
-    os.begin(desktop());
+    os.begin(Desk::startup(desktop())); tick(3000); tick(1500);
     assert(d.at(10,7)=="ArkOS-Installer");
-    A(); assert(d.at()=="Wi-Fi"); A(); assert(d.at()=="SSID"); back(); back();
+    A(); tick(); assert(d.at()=="Choose Wi-Fi"); A(); assert(d.at()=="Key"); back(); back(); back();
     B(); A(); assert(d.at()=="MinimalAurora");
     auto previous=savedBlob;
     assert(previous==readFile("desktops/minimalaurora.adesk"));

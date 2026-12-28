@@ -7,6 +7,11 @@ class Launcher {
 public:
     static constexpr int Capacity=6;
     void scan();
+    int find(const char* id) const;
+    const char* id(int i) const { return name(i)?installed[i].id:nullptr; }
+    const char* key(int i) const;
+    const char* installPackage(const char* hash=nullptr);
+    bool remove(int index);
     int count() const { return total; }
     const char* name(int i) const { return i>=0 && i<total ? installed[i].name : nullptr; }
     void menu();
@@ -24,7 +29,7 @@ private:
     Profile installed[Capacity]{};
     uint32_t since=0;
     const char* status=nullptr;
-    int find(const char* id) const;
+    int running=-1;
     int entries() const;
     int rows() const;
     const char* title() const;

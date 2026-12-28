@@ -7,6 +7,7 @@ namespace Ark {
 static BluetoothSerial serialBT;
 
 bool Bluetooth::start(const char* name) {
+    if (!os.enabled(Feature::Bluetooth)) return false;
     if (!name || !*name || strlen(name) > 64 || _enabled) return false;
     if (!serialBT.begin(name)) {
         serialBT.end();
@@ -52,6 +53,7 @@ struct Receiver final : NimBLECharacteristicCallbacks {
 
 namespace Ark {
 bool Bluetooth::start(const char* name) {
+    if (!os.enabled(Feature::Bluetooth)) return false;
     if (_enabled || !name || !*name || strlen(name) > 29) return false;
     if (!input) input = xQueueCreate(256, 1);
     if (!input || !NimBLEDevice::init(name)) return false;

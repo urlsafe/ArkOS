@@ -24,7 +24,7 @@ bool atHome();
 bool atWifi();
 void openInstaller();
 bool startShell(const char* data, size_t size);
-bool checkSource(const char* data, size_t size);
+bool checkSource(const char* data, size_t size, bool* lowMemory=nullptr);
 const char* warning();
 void stopShell();
 bool redraw();

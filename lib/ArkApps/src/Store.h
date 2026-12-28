@@ -15,6 +15,7 @@ struct Store {
     bool start(const Item* selected, bool apps=false);
     bool verify(const char* data, size_t count, const Profile& profile, const char* usbHash=nullptr) const;
     bool load();
+    bool selected() const;
     bool install(const char* data, size_t count, const char* usbHash=nullptr);
 };
 // Installer and ArkStore never run at the same time. Share the 16 KiB scratch space.

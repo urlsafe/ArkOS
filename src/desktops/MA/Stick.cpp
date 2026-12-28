@@ -2,15 +2,16 @@
 #include <ArkOS.h>
 #include <ArkKeyboard.h>
 #include <Launcher.h>
+#include <RunRun.h>
 #include <SystemUI.h>
 
 using namespace Ark;
 namespace {
 uint16_t base=0x0884;
 constexpr uint16_t card = 0x19ca, mint = 0x47d9, ink = 0xffff, gray = 0x9d58;
-enum class Page { Home, Apps, Settings, Wifi, Bluetooth, Speaker, Mic, Weather, About, SSID, Password, Appearance, Installer };
+enum class Page { Home, Apps, Settings, Wifi, Bluetooth, Speaker, Mic, Weather, About, SSID, Password, Appearance, Installer, Networks };
 const char* const names[] = {"MA", "Apps", "Settings", "Wi-Fi", "Bluetooth", "Speaker", "Microphone",
-                             "Time & weather", "About", "SSID", "Key", "Appearance", "Desktops"};
+                             "Time & weather", "About", "SSID", "Key", "Appearance", "Desktops", "Choose Wi-Fi"};
 constexpr Page settings[] = {Page::Wifi, Page::Bluetooth, Page::Speaker, Page::Mic, Page::Weather, Page::Appearance,
 #ifdef ARKOS_INSTALLER
     Page::Installer,
@@ -28,7 +29,7 @@ class StickMA final : public Desktop {
     Page page = Page::Home;
     int focus = 0, row = 0, column = -1;
     Apps::Notifications shade;
-    bool caps = false, symbols = false;
+    bool caps = false, symbols = false, picked = false;
     char ssid[33]{}, key[65]{};
     const char* notice = nullptr;
     uint32_t last = 0;
@@ -39,6 +40,7 @@ class StickMA final : public Desktop {
             case Page::Appearance: return 3;
             case Page::Settings: return sizeof settings/sizeof *settings;
             case Page::Wifi: return os.wifi.connected() ? 2 : 1;
+            case Page::Networks: return os.wifi.count()+2;
             case Page::Bluetooth: return os.bluetooth.connected() ? 2 : 1;
             case Page::Speaker: return 3;
             default: return 1;
@@ -169,6 +171,17 @@ class StickMA final : public Desktop {
         text(202,6,line,1,gray);
         focus %= count();
         switch (page) {
+            case Page::Networks: {
+                int n=os.wifi.count();
+                if (!n) text(7,25,os.wifi.state()==WifiState::Scanning?"Scanning 2.4 GHz...":
+                    os.wifi.state()==WifiState::ScanFailed?"Scan failed":"No visible networks",1,gray);
+                for (int i=focus/5*5;i<count() && i<focus/5*5+5;++i) {
+                    int y=(n?20:42)+(i%5)*19;
+                    lcd.fillRoundRect(4,y,232,17,3,i==focus?mint:card);
+                    text(10,y+5,i==n?"Rescan":i>n?"Hidden network":os.wifi.network(i),1,i==focus?base:ink);
+                }
+                return;
+            }
             case Page::Home:
                 if (!Apps::appearance().widgets) break;
                 text(10,22,line,2);
@@ -178,7 +191,7 @@ class StickMA final : public Desktop {
                 text(10,45,line,1,mint);
                 break;
             case Page::Wifi: {
-                const char* states[] = {"Off","Connecting","Connected","Disconnected","Failed","Timed out"};
+                const char* states[] = {"Off","Connecting","Connected","Disconnected","Failed","Timed out","Scanning","Offline","Scan failed"};
                 text(10,28,states[int(os.wifi.state())],2);
                 if (os.wifi.connected()) {
                     snprintf(line,sizeof line,"%s   %ld dBm",os.wifi.ip().toString().c_str(),long(os.wifi.rssi()));
@@ -222,6 +235,8 @@ class StickMA final : public Desktop {
                 else Desk::launcher.launch(focus-4);
                 return;
             case Page::Settings:
+                if (settings[focus]>=Page::Wifi && settings[focus]<=Page::Weather &&
+                    Desk::redirect(Feature(int(settings[focus])-int(Page::Wifi)))) return;
 #ifdef ARKOS_INSTALLER
                 if (settings[focus]==Page::Installer) { Desk::openInstaller(); return; }
 #endif
@@ -237,8 +252,14 @@ class StickMA final : public Desktop {
             case Page::Wifi:
                 if (focus) { if (!os.wifi.ping(os.wifi.gateway())) notice = "Gateway unavailable"; }
                 else if (os.wifi.connected() || os.wifi.state()==WifiState::Connecting) os.wifi.disconnect();
-                else { go(Page::SSID); return; }
+                else { os.wifi.scan(); go(Page::Networks); return; }
                 break;
+            case Page::Networks:
+                if (focus==os.wifi.count()) { os.wifi.scan(); go(Page::Networks); return; }
+                picked=focus<os.wifi.count();
+                if (picked) strcpy(ssid,os.wifi.network(focus));
+                else if (os.wifi.state()==WifiState::Scanning) os.wifi.disconnect();
+                go(picked?Page::Password:Page::SSID); return;
             case Page::Bluetooth:
                 if (focus) notice = os.bluetooth.write((const uint8_t*)"Hello!\r\n",8)?"Queued":"Send failed";
                 else if (os.bluetooth.enabled()) os.bluetooth.stop();
@@ -250,7 +271,7 @@ class StickMA final : public Desktop {
                 break;
             case Page::Mic: if (!os.audio.monitor(!os.audio.listening())) notice="Mic unavailable"; break;
             case Page::Weather:
-                if (!os.wifi.connected()) { go(Page::Wifi); return; }
+                if (!os.wifi.connected()) { if (!Desk::redirect(Feature::Wifi)) go(Page::Wifi); return; }
                 os.weather.refresh(); break;
             case Page::About: go(Page::Home); return;
             default: edit(); return;
@@ -287,8 +308,8 @@ public:
         }
         if (e.type == EventType::Home) {
             if (editing() && column >= 0) { int old = column; column = -1; keyboard(row,old,false); }
-            else if (page == Page::Password) go(Page::SSID);
-            else if (page == Page::SSID) go(Page::Wifi);
+            else if (page == Page::Password) go(picked?Page::Networks:Page::SSID);
+            else if (page == Page::SSID || page==Page::Networks) go(Page::Wifi);
             else if (page!=Page::Home && page!=Page::Settings) go(Page::Settings);
             else go(Page::Home);
         } else if (e.type == EventType::Select) select();
@@ -300,6 +321,7 @@ public:
             const int oldRow = row, oldColumn = column, oldFocus = focus;
             index = (index + n + delta) % n;
             if (editing()) keyboard(oldRow,oldColumn,false);
+            else if (page==Page::Networks) draw();
             else {
                 drawFocus(oldFocus); drawFocus(focus);
                 if (page==Page::Home && oldFocus>4 && focus<4) drawFocus(4);
@@ -310,7 +332,7 @@ public:
                 char time[8]; os.clock.timeStr(time,sizeof time);
                 os.display.fillRect(202,6,38,8,base); text(202,6,time,1,gray);
             } else if (e.type == EventType::Minute || e.type == EventType::WeatherChanged ||
-                       (page == Page::Wifi && (e.type == EventType::WifiChanged || e.type == EventType::PingFinished)) ||
+                       ((page == Page::Wifi || page==Page::Networks) && (e.type == EventType::WifiChanged || e.type == EventType::PingFinished)) ||
                        (page == Page::Bluetooth && e.type == EventType::BluetoothChanged)) draw();
         }
     }

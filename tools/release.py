@@ -70,6 +70,12 @@ def check(config, env, version):
     assert ('lua_newstate' in symbols) == (desktop!='Minimal')
     if desktop!='Minimal':
         assert 'Desk::launcher' in symbols and b'https://urlsafe.github.io/ArkOS/apps/' in firmware
+        assert all(s in firmware for s in (b'SYA:BEACON ArkOS/1',b'[RunRun]',b'[ZsaSH]',b'No Desk selected'))
+        if mb>4:
+            assert ' T verifyRollbackLater' in symbols and 'esp_ota_mark_app_invalid_rollback_and_reboot' in symbols
+            assert b'ArkOS-target:single-slot;' not in firmware
+        else:
+            assert b'ArkOS-target:single-slot;' in firmware
         assert b'-- ArkApp/1|calculator|' not in firmware, 'Calculator must come from ArkStore'
     if desktop=='Installer':
         assert b'desks\0' in (build/'partitions.bin').read_bytes()

@@ -4,6 +4,7 @@
 #include <esp_http_client.h>
 #include <mbedtls/sha256.h>
 #include "Store.h"
+#include "ZsaSH.h"
 
 namespace Desk {
 Store store;
@@ -78,6 +79,7 @@ bool Store::verify(const char* data,size_t count,const Profile& profile,const ch
 }
 
 bool Store::load() {
+    active=Profile{};
     size=0;
     Preferences nv;
     if (!nv.begin("arkdesk",true,"desks")) return false;
@@ -85,6 +87,13 @@ bool Store::load() {
     const bool ok=size && size<=MaxFile && nv.getBytes("active",buffer,size)==size;
     nv.end();
     return ok && parse(buffer,size,active);
+}
+
+bool Store::selected() const {
+    Preferences nv;
+    if (!nv.begin("arkdesk",true,"desks")) return false;
+    bool chosen=nv.getBytesLength("chosen")!=0;
+    nv.end(); return chosen;
 }
 
 bool Store::install(const char* data, size_t count, const char* usbHash) {
@@ -100,11 +109,17 @@ bool Store::install(const char* data, size_t count, const char* usbHash) {
     error="Shell failed. Check serial log";
     if (!startShell(data,count)) { shellError=true; return false; }
     error="Cannot save to flash";
-    Preferences nv;
-    if (!nv.begin("arkdesk",false,"desks")) { stopShell(); return false; }
-    const bool saved=nv.putBytes("active",data,count)==count;
-    nv.end();
+    const bool saved=ZsaSH::save("active",data,count);
     if (!saved) { stopShell(); return false; }
+    // Distinguish an empty Installer on first use from a lost desktop later.
+    if (!selected()) {
+        Preferences nv;
+        const uint8_t chosen=1;
+        if (nv.begin("arkdesk",false,"desks")) {
+            if (!nv.putBytes("chosen",&chosen,1)) Serial.println("[installer] Could not record selection");
+            nv.end();
+        }
+    }
     active=next;
     error=nullptr;
     return true;

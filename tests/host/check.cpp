@@ -30,6 +30,15 @@ int main() {
     auto& w=os.wifi;
     assert(w.state()==WifiState::Off && !w.connect("") && !w.ping(WiFi.gatewayIP()));
     assert(!w.connect(String(33,'x').c_str()) && !w.connect("demo", String(65,'x').c_str()));
+    assert(w.scan()); tick();
+    assert(w.count()==2 && String(w.network(0))=="Ark Lab" && String(w.network(1))=="Guest");
+    assert(!w.network(-1) && !w.network(2));
+    for (int i=0;i<20;++i) WiFi.networks.push_back(std::to_string(i));
+    WiFi.scanResult=WiFi.networks.size(); assert(w.scan()); tick(); assert(w.count()==16);
+    WiFi.scanResult=WIFI_SCAN_RUNNING; ms=UINT32_MAX-500; assert(w.scan()); tick(14999);
+    assert(w.state()==WifiState::Scanning && !w.connect("demo")); tick(1);
+    assert(w.state()==WifiState::ScanFailed && WiFi.radio==WIFI_OFF);
+    os.configure(1<<int(Feature::Wifi)); assert(!w.scan() && !w.connect("demo")); os.configure(0);
     assert(w.connect("demo")); tick();
     assert(!WiFi.saved && !WiFi.automatic && w.state()==WifiState::Connecting);
     WiFi.link=WL_CONNECTED; tick(); assert(w.connected() && w.ssid()=="demo" && w.rssi()==-48);
