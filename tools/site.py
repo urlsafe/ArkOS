@@ -118,15 +118,21 @@ def wordmark():
             dx, dy, w, h = cells[char]
             letters[-1] += f'M{2*x+dx} {4*y+dy}h{w}v{h}h-{w}z'
     paths = ''.join(f'<path style="--i:{i}" d="{d}"/>' for i, d in enumerate(letters))
-    return (f'<svg class="wordmark" role="img" aria-label="ArkOS" shape-rendering="crispEdges" '
-            f'viewBox="0 2 {width*2} {len(rows)*4-2}"><desc>{escape(chr(10).join(rows))}</desc>{paths}</svg>')
+    return dict(wordmark=paths, art=escape('\n'.join(rows)), width=width*2, height=len(rows)*4-2)
+
+
+def asset_url(name):
+    digest = hashlib.sha256((ASSETS/name).read_bytes()).hexdigest()[:12]
+    return f'{name}?v={digest}'
 
 
 def page(filename, title, body, home=False):
     menu = '' if home else ('<button class="menu" aria-expanded="false" aria-controls="chapters" '
                             'type="button">Menu</button>')
     template = (ASSETS/'page.html').read_text(encoding='utf8')
-    html = template.format(title=escape(title), body=body, repo=REPO, version=VERSION,
+    page_title = (f'AArkDevelopers · {title}' if filename == 'index.html' else f'{title} · AArkDevelopers')
+    html = template.format(title=escape(title), page_title=escape(page_title), body=body, repo=REPO, version=VERSION,
+                           logo=asset_url('ark.svg'), stylesheet=asset_url('style.css'),
                            menu=menu, page_class='landing' if home else 'reading')
     (OUT/filename).write_text(html, encoding='utf8')
 
@@ -224,8 +230,8 @@ def main():
     (OUT/'syntax.css').write_text(css, encoding='utf8')
     search=[]
     home = (ASSETS/'hero.html').read_text(encoding='utf8')
-    body = home.format(wordmark=wordmark(), version=VERSION, release=REPO+'/releases')
-    page('index.html', 'Home', body, home=True)
+    body = home.format(**wordmark(), version=VERSION, release=REPO+'/releases')
+    page('index.html', 'ArkOS & CYD Studio', body, home=True)
     distribution()
     for key in PAGES:
         render(key,search)

@@ -3,20 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{title} · ArkOS documentation</title>
-  <meta name="description" content="{title} for ArkOS {version}. Modular firmware for ESP32 CYD, ESP32-S3 and M5Stick, and the CYD Studio simulator.">
-  <link rel="icon" href="ark.svg">
+  <title>{page_title}</title>
+  <meta name="application-name" content="AArkDevelopers">
+  <meta name="description" content="{title} from AstraArkDevelopers. Explore ArkOS {version} for ESP32, ESP32-S3 and M5Stick, and CYD Studio for Windows.">
+  <link rel="icon" href="{logo}">
   <link rel="stylesheet" href="syntax.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="{stylesheet}">
   <script src="search.js" defer></script><script src="site.js" defer></script>
 </head>
 <body class="{page_class}">
-  <a class="skip" href="#guide">Skip to guide</a>
+  <a class="skip" href="#guide">Skip to content</a>
   <header><div class="wrap top">
-    <a class="brand" href="index.html"><img src="ark.svg" alt="" width="34" height="34">ArkOS <span>Docs</span></a>
-    <a class="shortcut" href="install.html">Install</a>
-    <a class="shortcut" href="shop.html">Desktops</a>
-    <a class="shortcut" href="apps.html">ArkStore</a>
+    <a class="brand" href="index.html" title="AstraArkDevelopers"><img src="{logo}" alt="" width="36" height="36">AArkDevelopers</a>
+    <div class="shortcuts" role="navigation" aria-label="ArkOS">
+      <a href="overview.html">Docs</a>
+      <a href="install.html">Install</a>
+      <a href="shop.html">Desktops</a>
+      <a href="apps.html">ArkStore</a>
+    </div>
     <button id="search" type="button" aria-label="Search documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search docs</span><kbd>/</kbd></button>
     <a class="git" href="{repo}">GitHub <span aria-hidden="true">↗</span></a>
     {menu}

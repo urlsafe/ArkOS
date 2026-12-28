@@ -25,14 +25,16 @@ button:hover{color:white;background:#191919}
 
 /* Navigation */
 header{position:sticky;top:0;z-index:10;height:var(--bar);background:#000;border-bottom:1px solid var(--line)}
-.top,.brand,#search,.actions,footer,dialog form{display:flex;align-items:center}
-.top{height:100%;gap:28px;font-size:14px}
+.top,.brand,.shortcuts,#search,.actions,footer,dialog form{display:flex;align-items:center}
+.top{height:100%;gap:clamp(24px,3vw,48px);font-size:14px}
 .top a,.home a,nav a,aside a,#results a{text-decoration:none}
-.brand{color:white;gap:8px;font:600 21px Poppins,system-ui;letter-spacing:-.06em;margin-left:-5px}
-.brand span{color:#909090;font:500 16px system-ui;letter-spacing:-.025em}
-.git{color:#e5e5e5;font-weight:500}
+.brand{color:white;gap:10px;font:600 20px Poppins,system-ui;letter-spacing:-.055em}
+.brand img{height:auto}
+.shortcuts{gap:clamp(18px,2vw,30px);font-weight:500}
+.shortcuts a{color:#bbb}
+.shortcuts a:hover{color:white}
+.git{color:#e5e5e5;font-weight:500;white-space:nowrap}
 .git span{margin-left:3px;color:#aaa}
-.shortcut{color:#bbb}
 #search{margin-left:auto;gap:10px;border:1px solid #2b2b2b;border-radius:8px;padding:7px 11px;color:var(--muted);width:215px}
 #search:hover{border-color:#666;background:#0b0b0b;color:white}
 #search svg{width:16px;fill:none;stroke:currentColor;stroke-width:1.8}
@@ -41,13 +43,15 @@ kbd{margin-left:auto;font:12px/18px Consolas,monospace;border:1px solid #383838;
 
 /* Home */
 h1,h2,h3{margin:0;font:600 2.16em/1.25 Poppins,system-ui;letter-spacing:-.04em;color:white}
-.hero{display:grid;grid-template-columns:54% 40%;justify-content:space-between;align-items:center;padding-block:clamp(72px,8vw,130px)}
+.hero{display:grid;grid-template-columns:48% 49%;justify-content:space-between;align-items:center;padding-block:clamp(64px,7.4vw,112px)}
 .status,.directories h2,nav strong,aside strong{font:500 12px/1.5 ui-monospace,Consolas,'Liberation Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .status{display:flex;align-items:center;gap:10px;letter-spacing:.07em}
 .status::before{content:'';width:6px;height:6px;border-radius:50%;background:white}
-.pitch h1{font-size:clamp(36px,4.6vw,66px);letter-spacing:-.055em;line-height:1.09;margin:22px 0}
-.pitch h1 span{display:block;color:#999}
-.pitch p{max-width:26em;margin:0;color:#adadad;font-size:clamp(16px,1.33vw,18px);line-height:1.6;letter-spacing:-.015em;text-wrap:pretty}
+.pitch h1{font-size:clamp(44px,6.45vw,84px);letter-spacing:-.065em;line-height:1.06;margin:0 0 24px -.047em}
+.pitch h1 span{display:block;color:#a5a5a5}
+.pitch p{max-width:25em;margin:0;color:#adadad;font-size:clamp(16px,1.4vw,18px);line-height:1.65;letter-spacing:-.015em;text-wrap:pretty}
+.pitch p a{font-weight:500}
+.pitch p a:hover{text-decoration:underline}
 .actions{gap:12px;margin-top:32px;flex-wrap:wrap}
 .actions a{display:inline-flex;align-items:center;gap:14px;font-weight:550;font-size:15px;line-height:1.4;padding:12px 19px;border-radius:8px;border:1px solid #393939;letter-spacing:-.015em}
 .actions a:first-child{background:white;color:black;border-color:white}
@@ -55,10 +59,16 @@ h1,h2,h3{margin:0;font:600 2.16em/1.25 Poppins,system-ui;letter-spacing:-.04em;c
 .actions a:first-child:hover{background:#ddd;border-color:#ddd}
 .actions span,.directories a::after{font:400 20px/1 Arial,sans-serif;transition:transform .25s var(--ease),color .25s}
 .actions a:hover span,.directories a:hover::after{transform:translateX(4px)}
-.actions a:last-child:hover span{transform:translate(2px,-2px)}
-.wordmark{display:block;justify-self:end;width:96%;fill:white;overflow:visible}
+.actions svg,.directories svg{width:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.project{margin:0}
+.sky{position:relative;display:grid;place-items:center;background:radial-gradient(ellipse closest-side,#151515,transparent)}
+.orbit{display:block;width:100%}
+.wordmark{position:absolute;width:78%;display:block}
+.glint{display:none}
+.project .status{justify-content:center;margin-top:12px;font-size:clamp(10px,.94vw,12px)}
+.project .status::before{box-shadow:0 0 9px #fff9}
 .directories{display:grid;grid-template-columns:1fr 1fr;gap:9%;padding:44px 0 80px;border-top:1px solid var(--line)}
-.directories h2{margin-bottom:16px}
+.directories h2{display:flex;align-items:center;gap:11px;margin-bottom:16px}
 .directories a{display:flex;align-items:center;justify-content:space-between;color:#dedede;padding:16px 5px 16px 0;letter-spacing:-.02em;font-size:17px;font-weight:500}
 .directories a+a{border-top:1px solid #1b1b1b}
 .directories a::after{content:'→';color:#777}
@@ -143,14 +153,19 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
 
 @keyframes appear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes type{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sweep{
+  0%{transform:translateX(0) skewX(-19deg)}
+  42%,100%{transform:translateX(156%) skewX(-19deg)}
+}
 @media(prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
-  .pitch>*,.directories,.article,.utility,#catalog>div,dialog[open],nav.open{animation:appear .55s var(--ease) backwards}
+  .pitch>*,.orbit,.project .status,.directories,.article,.utility,#catalog>div,dialog[open],nav.open{animation:appear .55s var(--ease) backwards}
   .pitch h1{animation-delay:60ms}
   .pitch p{animation-delay:120ms}
   .actions{animation-delay:180ms}
   .directories{animation-delay:260ms}
   .wordmark path{animation:type .55s var(--ease) calc(110ms + var(--i)*85ms) backwards}
+  .glint{display:block;transform-box:view-box;animation:sweep 5s .72s linear infinite both}
   .article,dialog[open],nav.open{animation-duration:.25s}
 }
 @media(prefers-reduced-motion:reduce){* ,*::after{transition:none!important}}
@@ -159,9 +174,13 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   aside{display:none}
   .actions a{font-size:14px;padding:11px 15px;gap:10px}
 }
-@media(max-width:880px){
+@media(max-width:960px){
   .top{gap:16px}
-  .git,.brand span{display:none}
+  .shortcuts{gap:16px}
+  #search{width:170px}
+}
+@media(max-width:880px){
+  .git{display:none}
   .layout{display:block;padding-top:32px}
   .menu{display:block}
   nav{display:none}
@@ -171,23 +190,26 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .actions a{padding:11px 12px}
   .directories{gap:7%}
 }
-@media(max-width:700px){
-  .shortcut{font-size:13px}
-  .reading .shortcut{display:none}
-  :root{--bar:62px}
-  .wrap,.reading .wrap{width:calc(100% - 40px)}
-  .brand{font-size:19px;gap:6px}
-  .brand img{width:30px}
-  .brand span{font-size:14px}
-  .top{gap:14px}
+@media(max-width:760px){
   kbd,#search span{display:none}
   #search{width:auto;padding:9px;border:0}
   #search svg{width:18px}
-  .hero{grid-template-columns:100%;padding:48px 0;gap:52px}
-  .pitch h1{font-size:clamp(30px,9.4vw,52px);margin:16px 0}
+  .actions a{gap:8px;padding:11px 10px;font-size:13px}
+}
+@media(max-width:700px){
+  .reading .shortcuts{display:none}
+  :root{--bar:62px}
+  .wrap,.reading .wrap{width:calc(100% - 40px)}
+  .brand{font-size:19px;gap:8px}
+  .brand img{width:30px}
+  .top{gap:14px}
+  .hero{grid-template-columns:100%;padding:44px 0 38px;gap:36px}
+  .pitch h1{font-size:clamp(44px,13.6vw,72px);margin-bottom:18px}
   .status{font-size:11px}
   .actions{margin-top:24px}
-  .wordmark{justify-self:center;width:min(78%,315px)}
+  .actions a{font-size:14px;padding:11px 15px}
+  .project{justify-self:center;width:min(100%,405px)}
+  .project .status{margin-top:6px}
   .directories{grid-template-columns:1fr;gap:36px;padding:32px 0 54px}
   .directories h2{margin-bottom:8px}
   .directories a{font-size:16px;padding-block:13px}
@@ -200,16 +222,21 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .codehilite button{top:6px}
   .headerlink{display:none}
 }
+@media(max-width:585px){
+  :root:has(.landing){--bar:98px}
+  .landing .top{display:grid;grid-template:56px 42px / 1fr auto auto;gap:0 12px}
+  .landing .git{display:block;font-size:13px}
+  .shortcuts{grid-area:2/1/3/-1;justify-content:space-between;font-size:13px}
+  .shortcuts a{padding:10px 0}
+}
 @media(max-width:380px){
-  .brand img{display:none}
-  .brand{margin:0}
-  .reading .brand span{display:none}
+  .brand{font-size:17px;gap:6px}
   .top{gap:9px}
   .actions a{gap:6px;padding:11px 10px;font-size:13px;line-height:20px}
-  .actions a:last-child span{display:none}
+  .actions svg{width:16px}
 }
 @media(max-width:345px){
-  .landing .top{gap:7px}
-  .landing .shortcut{font-size:12px}
-  .landing #search{padding-inline:3px}
+  .landing .top{column-gap:6px}
+  .git span{display:none}
+  #search{padding-inline:6px}
 }
