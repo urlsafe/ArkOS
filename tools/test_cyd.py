@@ -45,13 +45,13 @@ def main():
 def exercise(args, state, restart=False):
     sys.path.insert(0, str(args.emulator.resolve()))
     from cydemu.boards import get_board
-    from cydemu.flashimg import FlashChip
+    from cydemu.flashimg import FlashChip, OFFLINE_MAC
     from cydemu.machine import Machine
     from cydemu.png import encode_png
 
     board = ("e32r28t" if args.e32r28t else "esp32-2432s028r") + ("-st7789" if args.st7789 else "")
     chip = FlashChip(Path(state))
-    chip.ensure_efuse()
+    chip.ensure_efuse(OFFLINE_MAC)
     if not restart:
         chip.flash(args.image.resolve())
         if args.calculator:
@@ -65,7 +65,7 @@ def exercise(args, state, restart=False):
                            cwd=root,check=True)
             chip.write_at(part['offset'],(root/'desks.bin').read_bytes(),'desks')
     # A small translation cache keeps the test usable alongside a compiler.
-    device = Machine(get_board(board), chip.path, chip.efuse_path, extra_args=["-accel", "tcg,tb-size=32"])
+    device = Machine(get_board(board), chip.path, chip.efuse_path, extra_args=['-accel','tcg,tb-size=32'])
     if args.noise:
         device.set_noise(args.noise)
     serial = bytearray()
@@ -79,7 +79,14 @@ def exercise(args, state, restart=False):
                 serial.extend(chunk)
                 print(chunk.decode(errors="replace"), end="", flush=True)
                 assert b'WDT_SYS_RESET' not in serial, 'guest watchdog reset during test'
-                assert not any(marker in serial for marker in (b'[boot] Panic', b'[boot] Kernel error', b'Guru Meditation Error')), 'guest startup failure'
+                if b'Guru Meditation Error' in serial:
+                    for _ in range(60):
+                        trace=device.uart_read()
+                        if trace: print(trace.decode(errors='replace'),end='',flush=True)
+                        if b'Backtrace:' in trace: break
+                        time.sleep(.02)
+                    raise AssertionError('guest panic')
+                assert not any(marker in serial for marker in (b'[boot] Panic', b'[boot] Kernel error')), 'guest startup failure'
                 if args.safe:
                     assert b'[ark]' not in serial and b'[boot] Destroyed' not in serial, 'SafeMod unavailable'
             status = device.status()
@@ -195,13 +202,19 @@ def exercise(args, state, restart=False):
         expect('Read-only diagnostics')
         shot('safe')
         assert b'[installer]' not in serial and b'[ark]' not in serial
-        assert device.uart_write(b'ARK:BEGIN\n')==10
+        commands=b'ARK:BEGIN\nSYA:hello\n'
+        assert device.uart_write(commands)==len(commands)
         advance(3500)  # include three idle-hook samples
-        assert b'ARK:READY' not in serial and b'[status]' not in serial and b'[ui]' not in serial
+        assert all(s not in serial for s in (b'ARK:READY',b'SYA:',b'[status]',b'[ui]'))
         print('Passed: triple BOOT, double BOOT and isolated SafeMod')
         return
     if args.installer:
         expect(f'[ark] ArkOS {version}, desktop: ArkOS-Installer')
+        if not restart:
+            expect('[boot] hi')
+            hi=shot('hi')
+            expect('[boot] Setting Aurora')
+            assert set(hi)=={0,255} and shot('first-setup')!=hi
         expect('[installer] menu')
         if restart:
             expect('[ui] splash')
@@ -213,7 +226,11 @@ def exercise(args, state, restart=False):
         shot('installer')
         tap(100,51)
         expect('[installer] Wi-Fi')
-        shot('setup')
+        networks=shot('setup')
+        tap(155,60)
+        assert shot('network-key')!=networks, 'selecting a network did not open the password field'
+        tap(30,20)
+        assert shot('networks-back')==networks
         tap(40,220)
         expect('[installer] menu')
         tap(100,86)
@@ -230,7 +247,15 @@ def exercise(args, state, restart=False):
         def send(text,reply):
             cmd=(text+'\n').encode('ascii')
             assert device.uart_write(cmd)==len(cmd)
-            until(lambda s: reply.encode() in serial,reply,15)
+            # Compiling a package and committing the NVS blob may take many
+            # host seconds under TCG. Keep both guest and wall-clock bounds.
+            started_ms=device.virtual_ms()
+            def received(status):
+                if reply.encode() in serial: return True
+                if b'SYA:ERR ' in serial or status['virtual_ms']-started_ms>=9000:
+                    raise AssertionError((reply,serial[-256:]))
+                return False
+            until(received,reply,180)
             del serial[:serial.index(reply.encode())+len(reply)]
         def install(key, corrupt=False, invalid=None):
             data=invalid or (Path(__file__).resolve().parents[1]/'desktops'/(key+'.adesk')).read_bytes()
@@ -268,6 +293,18 @@ def exercise(args, state, restart=False):
                 shot(screen.lower().replace(' ','-'))
                 boot_button()
                 expect('[installer] menu')
+            send('SYA:hello','SYA:OK ArkOS/1')
+            send('SYA:tree','SYA:OK tree')
+            send('SYA:manage','SYA:OK USB management')
+            app=(Path(__file__).resolve().parents[1]/'apps/calculator.apa').read_bytes()
+            send('SYA:begin apa '+str(len(app)),'SYA:OK ready')
+            for i in range(0,len(app),64):
+                chunk=app[i:i+64]
+                send('SYA:data '+chunk.hex(),'SYA:OK '+str(i+len(chunk)))
+            send('SYA:end '+hashlib.sha256(app).hexdigest(),'SYA:OK Saved')
+            send('SYA:tree','SYA:ITEM /arkapps/app0=calculator')
+            expect('SYA:OK tree')
+            send('SYA:check','SYA:OK Checked')
         return
     expect(f'[ark] ArkOS {version}, desktop: ' + ('Minimal' if args.minimal else 'MA' if args.ma else 'Aurora'))
     if args.minimal:
@@ -313,6 +350,12 @@ def exercise(args, state, restart=False):
         expect("[ui] Wi-Fi")
         wifi = shot("wifi")
         tap(160, 170)
+        networks=shot('networks')
+        tap(155,60)
+        direct=shot('network-key')
+        tap(30,20)
+        assert shot('networks-back')[:320*204*3]==networks[:320*204*3] and networks!=direct
+        tap(155,181)  # hidden SSID; QEMU has no physical radio
         keyboard = shot("keyboard")
         assert keyboard != wifi
         if args.typing:
@@ -362,6 +405,7 @@ def exercise(args, state, restart=False):
         # A highlighted Next key can be followed by a stalled guest. Check both
         # the field label and the Join button, independent of previously typed text.
         key = shot('key')
+        assert key[:320*204*3]==direct[:320*204*3], 'selecting a network should skip SSID entry'
         def crop(frame, x, y, w, h):
             return b''.join(frame[(i*320+x)*3:(i*320+x+w)*3] for i in range(y,y+h))
         for rect in ((0,0,65,40), (264,174,48,20)):

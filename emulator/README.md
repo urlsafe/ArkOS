@@ -42,15 +42,15 @@ The three **MA · UI** profiles run native Windows builds of the ArkOS kernel, M
 | LCD 1× / 2× | Change scale when screen space allows |
 | UART → Отправить | Send UTF-8 text and CRLF to UART0 |
 
-On Stick, use B to move to a row, A to enter it, B to move to a column and A to commit. Holding A cancels a column selection. In the password editor it returns to the SSID when no column is active.
+On Stick, use B to move to a row, A to enter it, B to move to a column and A to commit. Holding A cancels a column selection. In the password editor it returns to the network list or hidden SSID editor when no column is active.
 
-| StickS3 row selection | ESP32-S3 touch input |
+| StickS3 network selection | ESP32-S3 touch input |
 |:---:|:---:|
-| ![Stick keyboard](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/sticks3-keys.png) | ![Touch keyboard](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/s3-16mb-keys.png) |
+| ![Stick Wi-Fi list](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/sticks3-keys.png) | ![Touch Wi-Fi list](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/s3-16mb-keys.png) |
 
 ## Try Calculator offline
 
-Select **ESP32-S3 16 МБ / MA · UI**. Open **Settings → Wi-Fi → Connect**, type a fictitious SSID, choose **Next** and **Join**. Tap the middle of the bottom bar for Home. Select **ArkStore → Calculator**, wait for confirmation, return Home and open the new shortcut. Drag down from the top edge and swipe up again to resume. The preview feeds the local `apps/calculator.apa` file to the firmware launcher through simulated HTTP responses. Its in-memory settings and apps disappear when you switch boards or restart the worker.
+Select **ESP32-S3 16 МБ / MA · UI**. Open **Settings → Wi-Fi → Connect**, select **Ark Lab** and press **Join**. Tap the middle of the bottom bar for Home. Select **ArkStore → Calculator**, wait for confirmation, return Home and open the new shortcut. Drag down from the top edge and swipe up again to resume. The preview feeds the local `apps/calculator.apa` file to the firmware launcher through simulated HTTP responses. Its in-memory settings and apps disappear when you switch boards or restart the worker.
 
 ![Calculator in the ESP32-S3 UI preview](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/s3-16mb-calculator.png)
 
@@ -62,7 +62,7 @@ On Stick, use B to reach **ArkStore**, A to install and a long A press to return
 
 ## Reproduce a keyboard test
 
-Open **Settings → Wi-Fi → Connect** in Aurora or MA on a classic CYD. Select **Сенсор** (sensor), set ADC noise to `24`, press **Применить** (Apply), then **Набрать qwertyui**. The model enqueues all eight contacts together: 42 ms down, 20 ms up. The tool sends screen coordinates irrespective of the current app or layout. Check the complete field before continuing.
+Open **Settings → Wi-Fi → Connect → Hidden** in Aurora or MA on a classic CYD. Select **Сенсор** (sensor), set ADC noise to `24`, press **Применить** (Apply), then **Набрать qwertyui**. The model enqueues all eight contacts together: 42 ms down, 20 ms up. The tool sends screen coordinates irrespective of the current app or layout. Check the complete field before continuing.
 
 ![All eight letters in the SSID field](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/fast.png)
 
@@ -79,7 +79,7 @@ QEMU keeps flash, NVS and eFuse state under `%LOCALAPPDATA%\ArkOS\CYD Studio\<pr
 .\CYD-Studio.exe --board sticks3
 ```
 
-`--wifi` enables experimental QEMU user networking. It is off by default. There is no local web server. The model does not reproduce an RF environment, Bluetooth, SD storage, DAC audio, a physical microphone, capacitive touch or exact panel timings. Firmware that depends on missing hardware may stall or reset. If startup fails, check UART, the selected board and available memory. Try a fresh `--state` directory and close other active VMs.
+On a fresh offline CYD profile, the virtual eFuse uses the locally administered MAC `02:41:52:4b:4f:53`. ArkOS shows **CYD Studio (offline)** to exercise the password keyboard without touching missing radio registers. Joining cannot succeed. Use a separate fresh `--state` directory with `--wifi` to try experimental QEMU user networking. Existing virtual eFuses are preserved. The model does not reproduce an RF environment, Bluetooth, SD storage, DAC audio, a physical microphone, capacitive touch or exact panel timings. Firmware that depends on missing hardware may stall or reset. If startup fails, check UART, the selected board and available memory.
 
 ## Build from source
 

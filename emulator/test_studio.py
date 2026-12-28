@@ -75,6 +75,7 @@ def exercise(root, gui, out):
     wait(lambda: '[ui] Wi-Fi' in log() and stable(), 'Wi-Fi')
     tap(160, 170, short=True)
     assert 26 <= gui.status['touch']['hold_ms'] <= 30
+    tap(155,181)  # Hidden network keyboard
     gui.switch('Сенсор')
     gui.noise.delete(0, 'end')
     gui.noise.insert(0, '24')

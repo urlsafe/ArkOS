@@ -52,16 +52,15 @@ def exercise(gui, out):
             def b(hold=False): press(x-30,mid+32,3 if hold else 1)
             b(); a()  # Settings
             capture(board+'-settings')
-            a(); a()  # Wi-Fi → SSID
+            a(); a()  # Wi-Fi → available networks
             capture(board+'-keys')
-            for _ in range(3): a(True)  # SSID → Wi-Fi → Settings → Home
+            for _ in range(3): a(True)  # Networks → Wi-Fi → Settings → Home
             assert gui.frame[2][240*80*3:]==rgb[240*80*3:]
             b(); b(); a()  # Alerts
             capture(board+'-alerts')
-            a(); b(True); a(); a(); a()  # Settings → Wi-Fi → SSID
-            a(); a()  # type '1' in the simulated network name
-            for _ in range(2):
-                b(True); a(); b(True); a()  # Next, then Join
+            a(); b(True); a(); a(); a()  # Settings → Wi-Fi → networks
+            a()  # Ark Lab → password
+            b(True); a(); b(True); a()  # Join
             wait(lambda: gui.status['flags'] & 1)
             a(True); a(True); b(True); a()  # Settings → Home → ArkStore
             def catalog_ready():
@@ -92,8 +91,7 @@ def exercise(gui, out):
             press(x+80*s,y+60*s)
             press(x+160*s,y+170*s)
             capture(board+'-keys')
-            press(x+16*s,y+88*s)
-            press(x+288*s,y+184*s)
+            press(x+160*s,y+60*s)
             press(x+288*s,y+184*s)
             wait(lambda: gui.status['flags'] & 1)
             press(x+160*s,y+222*s)

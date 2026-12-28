@@ -23,6 +23,8 @@ OFF_OTADATA = 0xE000
 OFF_APP = 0x10000
 APP_DESC_MAGIC = 0xABCD5432
 DEFAULT_MAC = "24:0a:c4:c1:d0:01"
+# Locally administered address for the offline Studio model (no radio registers).
+OFFLINE_MAC = "02:41:52:4b:4f:53"
 
 
 class FlashError(Exception):

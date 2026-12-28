@@ -118,7 +118,10 @@ class Machine:
             # levels the board's resistors put on the strapping pins at reset
             args += ["-global", f"driver=esp32.gpio,property=strap_mode,value={int(board['strap']):#x}"]
         if icount_shift is not None:
-            args += ["-icount", f"shift={int(icount_shift)},align=off,sleep=on"]
+            # In the offline model advance idle time to the next guest timer.
+            # Wall-clock catch-up on a busy host can trip the ESP32 watchdog.
+            idle = 'on' if wifi else 'off'
+            args += ["-icount", f"shift={int(icount_shift)},align=off,sleep={idle}"]
         if wifi:
             args += ["-nic", "user,model=esp32_wifi"]
         args += list(extra_args or [])

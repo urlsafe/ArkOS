@@ -168,7 +168,7 @@ class Studio:
             button(self.pad,caption,lambda n=i: self.stick_button(n),i==1).pack(fill='x',pady=3)
         self.sim_state = label(self.sim_page,'',14,MINT,MONO,justify='left')
         self.sim_state.pack(anchor='w',pady=(15,8))
-        label(self.sim_page,'Здесь работает версия MA для ПК. Радио, погода и звук имитируются. Введите вымышленную сеть в Settings → Wi-Fi, чтобы попробовать Calculator в локальном ArkStore.',
+        label(self.sim_page,'Здесь работает версия MA для ПК. Радио, погода и звук имитируются. Выберите Ark Lab в Settings → Wi-Fi → Connect и нажмите Join, чтобы попробовать Calculator в локальном ArkStore.',
               14,DIM,wraplength=287,justify='left').pack(anchor='w',pady=6)
         tool = tk.Frame(self.root, bg=BG)
         tool.pack(side='bottom', fill='x', pady=10 if self.compact else 15, padx=20)
@@ -236,7 +236,7 @@ class Studio:
         self.adc_label = label(page, '', 13, DIM)
         self.adc_label.pack(anchor='w')
         label(page, 'ТЕСТ КЛАВИАТУРЫ ARKOS', 13, MINT, MONO, 'bold').pack(anchor='w', pady=(6 if self.compact else 18, 4))
-        label(page, 'Settings → Wi-Fi → Connect. Серия из 8 касаний: 42 мс нажатие, 20 мс пауза.',
+        label(page, 'Settings → Wi-Fi → Connect → Hidden. Серия из 8 касаний: 42 мс нажатие, 20 мс пауза.',
               13, DIM, wraplength=285, justify='left').pack(anchor='w', pady=(0, 9))
         button(page, 'Набрать qwertyui', self.series).pack(fill='x')
 

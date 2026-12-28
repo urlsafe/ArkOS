@@ -10,7 +10,7 @@ def screen(folder, name, ma):
         assert png.size==(640,480)
         image = png.convert('RGB')
     # The screenshots are 2x. Mask only the RTC and date in each desktop.
-    if name in ('installer','setup','rejected','check','arkos'):
+    if name in ('installer','setup','network-key','rejected','check','arkos','hi','first-setup'):
         return image
     if name.endswith('-alerts'):
         image.paste(0,(20,90,220,168))
@@ -37,7 +37,7 @@ def main():
         if '--smoke' not in opts:
             continue
         if '--installer' in opts:
-            for name in ('check','arkos','installer','setup','minimal-aurora','ma-alerts','ma-restored',
+            for name in ('check','arkos','hi','first-setup','installer','setup','network-key','minimal-aurora','ma-alerts','ma-restored',
                          'aurora','aurora-alerts','aurora-restored','rejected','offline-reboot'):
                 diff = ImageChops.difference(screen(args.out/'arkos',name,False),screen(args.out/env,name,False))
                 assert not diff.getbbox(), (env,name,diff.getbbox())

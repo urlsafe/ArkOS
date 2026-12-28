@@ -116,7 +116,8 @@ def run(conn, image, board_name, root, wifi=False):
             if not chip.exists() or not (chip.dir / 'ready').exists():
                 chip.flash(image, erase=True)
                 (chip.dir / 'ready').touch()
-            chip.ensure_efuse()
+            from cydemu.flashimg import OFFLINE_MAC, DEFAULT_MAC
+            chip.ensure_efuse(DEFAULT_MAC if wifi else OFFLINE_MAC)
             device = Machine(board, chip.path, chip.efuse_path, icount_shift=3, wifi=wifi,
                              extra_args=['-accel', 'tcg,tb-size=32'])
             conn.send(('ready', str(chip.dir)))
