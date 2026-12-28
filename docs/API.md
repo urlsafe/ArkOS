@@ -42,7 +42,8 @@ The touch driver ignores new contact for 10 ms after a release. The shared keybo
 
 `os.wifi.connect(ssid, password, timeoutMs)` starts an asynchronous 2.4 GHz station connection. Defaults: `password = nullptr`, `timeoutMs = 15000`. SSID length is 1–32 bytes and the password limit is 64 bytes. The network may impose stricter rules. A true result means the request started. Wait for `WifiChanged` and check `connected()` before using the IP address. The driver disables persistence and automatic reconnect.
 
-- `state()` returns `WifiState::Off`, `Connecting`, `Connected`, `Disconnected`, `Failed` or `TimedOut`. `disconnect()` also turns off the radio and requests cancellation of a pending ping.
+- `scan()` starts an asynchronous scan while disconnected. `WifiChanged` signals transitions to `Scanning`, `Scanned` or `ScanFailed`. Read `count()` and `network(i)` for up to 16 distinct visible SSIDs in driver order. Copy names before the next scan. An invalid index returns `nullptr`.
+- Other `state()` values are `WifiState::Off`, `Connecting`, `Connected`, `Disconnected`, `Failed` and `TimedOut`. `disconnect()` also turns off the radio and requests cancellation of a pending ping.
 - `ip()`, `gateway()`, `ssid()` and `rssi()` return connection details, or empty addresses, an empty string and zero when offline.
 - `ping(IPAddress target, uint32_t timeoutMs = 1000)` accepts one unicast IPv4 echo request at a time, with timeout 1–10000 ms. For the gateway use `Ark::os.wifi.ping(Ark::os.wifi.gateway())`. Handle immediate rejection at the call site.
 - `pingState()` returns `Idle`, `Pending`, `Reply`, `Timeout`, `Cancelled` or `Error` in `Ark::PingState`. Read `pingMs()` only for `Reply`. Some gateways ignore ICMP even when internet access works.

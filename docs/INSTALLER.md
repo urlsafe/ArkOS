@@ -9,15 +9,19 @@ The board runs the code locally. ArkOS owns the hardware, network services and s
 1. Identify the [board, panel and flash size](HARDWARE.md). Back up the board. Installer needs a dedicated partition, so use the full image for the first installation. The 16 MB S3 profile assumes external SPI ILI9341 and XPT2046 modules.
 2. Close serial monitors and connect a data cable. Open [Install ArkOS](https://urlsafe.github.io/ArkOS/install.html) over HTTPS in desktop Chrome or Edge. Select your exact board, confirm the backup, choose **Connect & flash**, select the USB port and confirm installation in ESP Web Tools. Keep power connected until it finishes.
 3. If the ROM does not respond, hold BOOT while tapping EN and release BOOT when connected. Use the [vendor procedure for Stick](HARDWARE.md#m5stick-with-8-mb-flash). Alternatively download the matching full Installer `.bin` and [flash it at 0x0](HARDWARE.md#back-up-and-flash). Never write a Lua file to a flash offset.
-4. Close the dialog and restart. After the two startup banners look for **ArkOS-Installer** or `[installer] menu` at 115200 baud. Standalone images start their own UI after diagnostics.
+4. Close the dialog and restart. Wait for **Check**, the ArkOS logo and first-time setup. Look for **ArkOS-Installer** or `[installer] menu` at 115200 baud. Standalone images start their own UI after diagnostics and setup.
 
 ## Startup and SafeMod
 
 All 20 firmware targets start with white Hobbes lettering on black. Use **BOOT** on a touch board or **A** on a Stick. Release between presses and keep successive presses within 750 ms. For early recovery, start pressing as soon as Check appears. ArkOS reserves the first 600 ms for input before accessing flash. Holding BOOT through reset can enter the ROM downloader.
 
 1. **Check** (at least 1.2 s): ArkOS checks the CPU information, flash capacity, heap integrity, display geometry and Installer partition, verifies the running application with ESP-IDF and checks the stored source header and Lua syntax. No Lua statements run here. A blank desktop slot is normal. Press **three times** if verification stalls. This skips remaining preflight work, external sensor configuration and Installer auto-start for this boot. It leaves the saved file intact. A flash read already in progress can finish in the background.
-2. **ArkOS** (1.5 s): press **twice** to enter **SafeMod**. Otherwise ArkOS checks the [optional sensor bus](HARDWARE.md#optional-i2c-sensors), starts the system services and registered modules, then opens Installer or the compiled desktop.
+2. **ArkOS** (1.5 s): press **twice** to enter **SafeMod**. Otherwise ArkOS checks the [optional sensor bus](HARDWARE.md#optional-i2c-sensors), starts the system services and registered modules, then runs [RunRun and ZsaSH](SYA.md#startup-and-recovery) on package hosts. First boot adds a three-second **hi** and **Setting Aurora** before the desktop or Installer menu.
 3. **SafeMod** stays in a native read-only diagnostic view until reset. It shows the version and free memory. It never launches the saved shell, Installer, USB receiver, network services or optional drivers, and does not mount an SD card or save any files. Reset to leave. To replace a bad shell, triple-press during Check on the next boot and select MinimalAurora.
+
+| First boot · 3 seconds | Preparing the desktop |
+|:---:|:---:|
+| ![RunRun greeting](screenshots/hi.png) | ![Setting Aurora](screenshots/first-setup.png) |
 
 | Screen / code | What to do |
 |---|---|
@@ -41,8 +45,14 @@ At a kernel or hardware fault, press twice for SafeMod. Confirmed faults stop no
 - **Aurora** downloads the shell over Wi-Fi. Tap or press BOOT during the splash to skip it. On Stick press A.
 - **MinimalAurora** runs the [offline recovery shell](../desktops/minimalaurora.adesk) embedded in the firmware. It opens immediately and skips animations. Both desktops support [ArkStore and .apa apps](APPS.md).
 - **Desktop shop** lists the official and community shells. Use **Next page** to cycle through groups of three. Select a name to download, start and save it.
-- **Wi-Fi setup** opens the native radio screen. Select **Connect**, enter the exact 2.4 GHz network name, choose **Next**, enter the key and select **Join**. If an online install opened setup, it resumes on connection. Wi-Fi credentials stay in RAM. The clock and [weather services](API.md#clock-and-weather) start when connected.
-- **Resume** reloads your saved shell from flash. Only one shell is saved. Keep your own copies to switch back over USB.
+- **Wi-Fi setup** scans for 2.4 GHz networks. Pick a network to open its password field, enter the key and select **Join**. **Rescan** refreshes the list; **Hidden** opens manual entry. If an online install opened setup, it resumes on connection. Wi-Fi credentials stay in RAM. The clock and [weather services](API.md#clock-and-weather) start when connected.
+- **Resume** reloads your active shell from flash. ZsaSH can retain one previous version. Keep independent copies of your desktops.
+
+| Choose a network | Enter its password |
+|:---:|:---:|
+| ![Network list on the offline CYD model](screenshots/setup.png) | ![Password keyboard](screenshots/network-key.png) |
+
+These screenshots use CYD Studio's offline network. On a board, select your own access point.
 
 On reboot a saved shell starts after 1.6 seconds, even offline. Tap during that interval or press B on Stick to stay in the menu. In a touch app, choose **Settings → Desktops**. From a touch shell press BOOT twice within 700 ms to get back even without a Settings shortcut. On Stick, B advances, holding B normally moves back and A selects. Hold A to leave a system app, then hold A on the desktop to return to Installer. A shell can customize short presses and swipes.
 
@@ -143,7 +153,7 @@ The Web Serial client opens at 115200 baud. Each ASCII command ends with LF. Sen
 
 [Store.cpp](../lib/ArkApps/src/Store.cpp) uses fixed HTTPS origins, the ESP-IDF certificate bundle and no redirects. [Package.cpp](../lib/ArkApps/src/Package.cpp) parses the catalog and header. Installer checks ID, name, author, size and SHA-256 against the catalog. HTTPS and the publishing account protect the index. There are no independent author signatures. A USB hash verifies the transfer only.
 
-After verifying a candidate in RAM, Installer compiles it, runs its top-level code and calls `draw()` before writing the original source to `arkdesk/active` in the `desks` NVS partition. An invalid transfer, syntax error or failed first draw leaves the previous shell available through **Resume**. Errors in later events or timers stop the shell and return to Installer. There is no automatic rollback for those errors. Select MinimalAurora to replace a faulty shell offline.
+After verifying a candidate in RAM, Installer compiles it, runs its top-level code and calls `draw()` before writing the original source to `arkdesk/active` in the `desks` NVS partition. An invalid transfer, syntax error or failed first draw leaves the previous shell available through **Resume**. Errors in later events or timers stop the shell. ZsaSH attempts to restore the previous version before returning to Installer. Choose **Resume** or install MinimalAurora offline. For headless recovery see [SYA!](SYA.md).
 
 If an online install fails, check DNS, HTTPS and NTP (UDP 123). Wait for weather sync to finish. The board tries Supabase Storage first and falls back to GitHub Pages on transport or HTTP errors. The web shop uses the catalog on GitHub Pages first. Reload the catalog after an integrity error. Wi-Fi emulation in CYD Studio is limited; use offline setup or the automated UART scenario there.
 

@@ -11,7 +11,7 @@ ArkOS is modular firmware for CYD, ESP32-S3 and M5Stick. Flash Installer once, c
 ## Start with ArkOS-Installer
 
 1. Back up your board. Use [Web Serial](https://urlsafe.github.io/ArkOS/install.html) in desktop Chrome or Edge, or flash the matching full Installer image at `0x0`.
-2. Wait for **Check** and the **ArkOS** logo. Choose **Aurora** to download over Wi-Fi, **MinimalAurora** for offline setup, or **Desktop shop** to browse the catalog. On Stick use B to move and A to select.
+2. Wait for **Check** and the **ArkOS** logo. On first boot, RunRun shows **hi** for three seconds and prepares the Aurora environment. Choose **Aurora** to download over Wi-Fi, **MinimalAurora** for offline setup, or **Desktop shop** to browse the catalog. On Stick use B to move and A to select.
 3. The saved desktop starts automatically after a short menu on subsequent boots. Open **Settings → Desktops** or hold A on Stick Home to switch. You can also [send a local file over USB](https://urlsafe.github.io/ArkOS/shop.html#transfer).
 
 **Recovery:** Press BOOT three times during **Check** to skip the remaining checks and suppress Installer auto-start for one boot. Press twice while **ArkOS** is visible for read-only **SafeMod**. Use A on Stick. [Startup, diagnostic codes and optional sensors](docs/INSTALLER.md#startup-and-safemod).
@@ -20,7 +20,7 @@ Each `.adesk` contains readable Lua source. It draws the interface, handles inpu
 
 ## Install Calculator
 
-1. In Aurora or MinimalAurora open **Settings → Wi-Fi → Connect**. Join a 2.4 GHz network and allow time for clock synchronization.
+1. In Aurora or MinimalAurora open **Settings → Wi-Fi → Connect**. Choose a 2.4 GHz network, enter the password and press **Join**. Use **Hidden** for manual entry. Allow time for clock synchronization.
 2. Return Home, open **ArkStore** and select **Calculator**. After the installation message choose **Home**.
 3. Open **Calculator** from its new shortcut. Try `12 + 34 =`. Close with **×** or hold A on Stick. The app stays installed across reboots and desktop changes.
 
@@ -39,6 +39,8 @@ Each `.adesk` contains readable Lua source. It draws the interface, handles inpu
 - **[Minimal](src/desktops/Minimal/Minimal.cpp)** is a single-file example. Tap to change brightness. BOOT restores full brightness.
 
 ## Try it on Windows
+
+**[SYA! · SetYourArk!](docs/SYA.md)** is the experimental USB manager for physical devices. Inspect the system, install local apps, redirect module shortcuts and run ArkOS without a desktop. The guide covers [RunRun and ZsaSH](docs/SYA.md#startup-and-recovery), including the limits of firmware rollback. [Download the Windows x64 installer](https://urlsafe.github.io/ArkOS/SYA-Setup-win64.exe).
 
 Extract the matching `CYD-Studio-win64.zip` in full and run `CYD-Studio.exe`. The default CYD profile boots Aurora. Press **Открыть .bin** (Open) and choose `firmware/ArkOS-Installer-ili9341.bin` to try the offline menu and MinimalAurora. In the development build, the **MA · UI** profiles provide a simulated ArkStore with a local copy of Calculator.
 
@@ -95,7 +97,7 @@ Replace the names with your environment from the table. `python tools/images.py 
 |:---:|:---:|:---:|
 | ![Apps and ArkStore](docs/screenshots/menu.png) | ![SSID keyboard](docs/screenshots/keyboard.png) | ![Notification panel](docs/screenshots/notifications.png) |
 
-Wi-Fi uses 2.4 GHz. Enter an SSID, select **Next**, enter the password and select **Join**. A blank password selects an open network. Wi-Fi credentials are held in RAM. After connecting, the device requests network time and uses GeoJS and Open-Meteo for approximate location, weather and UTC offset. See [network privacy and fixed coordinates](docs/API.md#clock-and-weather). Bluetooth starts only on request.
+Wi-Fi uses 2.4 GHz. Pick a network, enter its password and select **Join**. Leave the password blank for an open network. **Hidden** lets you enter an SSID manually. Wi-Fi credentials are held in RAM. After connecting, the device requests network time and uses GeoJS and Open-Meteo for approximate location, weather and UTC offset. See [network privacy and fixed coordinates](docs/API.md#clock-and-weather). Bluetooth starts only on request.
 
 ## Developer guides
 

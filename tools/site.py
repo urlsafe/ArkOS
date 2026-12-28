@@ -22,6 +22,7 @@ PAGES = {
     'README.md': ('overview.html', 'Getting started'),
     'docs/INSTALLER.md': ('packages.html', 'Installer & .adesk'),
     'docs/APPS.md': ('apps.html', 'ArkStore & .apa'),
+    'docs/SYA.md': ('sya.html', 'SYA! & recovery'),
     'docs/HARDWARE.md': ('hardware.html', 'Hardware & flashing'),
     'emulator/README.md': ('studio.html', 'CYD Studio'),
     'docs/DESKTOP.md': ('desktop.html', 'Create a desktop'),
@@ -49,11 +50,19 @@ def validate_image(data, name, chip, mb):
             raise ValueError(f'{name}: incompatible image header')
     if any(marker not in data for marker in (b'ArkOS-Installer', VERSION.encode()+b'\0',
             (ROOT/'desktops/minimalaurora.adesk').read_bytes()+b'\0',
-            b'https://urlsafe.github.io/ArkOS/apps/', b'https://urlsafe.github.io/ArkOS/desktops/v3/')):
+            b'https://urlsafe.github.io/ArkOS/apps/', b'https://urlsafe.github.io/ArkOS/desktops/v3/',
+            b'SYA:BEACON ArkOS/1', b'[RunRun]', b'[ZsaSH]')):
         raise ValueError(f'Stale firmware: {name}')
 
 
 def distribution():
+    exe=ROOT/'dist/SYA-Setup-win64.exe'
+    if exe.is_file() or '--require-sya' in sys.argv:
+        data=exe.read_bytes()
+        if data[:2]!=b'MZ' or len(data)<1000000:
+            raise ValueError('Invalid Windows installer')
+        (OUT/exe.name).write_bytes(data)
+        (OUT/'SYA-SHA256.txt').write_text(hashlib.sha256(data).hexdigest()+'  '+exe.name+'\n',encoding='ascii')
     # Older hosts do not implement ark.app or ark.launch. Keep their original catalog intact.
     desks.build(OUT/'desktops',source=ROOT/'desktops/0.4.0')
     desks.build(OUT/'desktops/v3')
@@ -195,6 +204,11 @@ def verify_published(base='https://urlsafe.github.io/ArkOS/'):
                     hashlib.sha256(payload).hexdigest()!=item['sha256']):
                 raise ValueError(f'Package mismatch: {path}')
         print(f'{index}: {len(items)} packages matched byte for byte')
+
+    setup=get('SYA-Setup-win64.exe',32*1024*1024)
+    if setup[:2]!=b'MZ' or hashlib.sha256(setup).hexdigest()!=get('SYA-SHA256.txt',256).decode().split()[0]:
+        raise ValueError('Invalid published SYA! installer')
+    print('SYA! installer SHA-256 verified')
 
     # CI rebuilds each image. Its build time may differ from the local one.
     html = get('install.html', 128*1024).decode('utf8')

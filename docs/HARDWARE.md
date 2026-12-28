@@ -99,6 +99,6 @@ These reference screens come from a virtual CYD. Check the actual radios and aud
 
 1. Open serial at 115200 (USB CDC on StickS3). Record the revision, environment, firmware checksum, version and desktop from `[ark]`. Check for unexpected resets and watch free heap.
 2. Check orientation, color order, brightness and all four corners. Swipe down from the top and back up. Try Settings and BOOT. On Stick, test Alerts, clicks and holds for both buttons.
-3. In Settings → Wi-Fi → Connect, type `qwertyui`, delete it, then enter your 2.4 GHz network details. Verify masking, IP and gateway ping. Confirm local time and weather. Time needs UDP 123; weather needs DNS and HTTPS. [Install Calculator](APPS.md) and verify offline launch after a restart.
+3. In Settings → Wi-Fi → Connect, choose a visible 2.4 GHz network. Verify that the password field opens immediately. Test masking, IP and gateway ping. Use **Hidden** to test manual SSID entry with `qwertyui` and the delete key. Confirm local time and weather. Time needs UDP 123; weather needs DNS and HTTPS. [Install Calculator](APPS.md) and verify offline launch after a restart.
 4. Use a matching SPP or BLE UART client. Subscribe to BLE TX, test **Send hello**, disconnect and restart the server.
 5. Start with low audio volume. Test the speaker, start the mic meter and compare silence with speech. Leave the screen and test the speaker again. If reporting problems, use the [test checklist](TESTING.md#reporting-a-problem).

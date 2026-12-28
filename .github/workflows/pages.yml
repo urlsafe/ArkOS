@@ -7,6 +7,24 @@ on:
 permissions:
   contents: read
 jobs:
+  sya:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r sya/requirements.txt
+      - run: python sya/test_transport.py
+      - run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          python sya/build.py
+      - run: python sya/test_setup.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-sya
+          path: dist/SYA-Setup-win64.exe
+          if-no-files-found: error
   installer:
     runs-on: ubuntu-latest
     strategy:
@@ -27,7 +45,7 @@ jobs:
           path: dist/ArkOS-Installer-*.bin
           if-no-files-found: error
   build:
-    needs: installer
+    needs: [installer, sya]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +58,7 @@ jobs:
           pattern: installer-*
           path: dist
           merge-multiple: true
-      - run: python tools/site.py --require-firmware
+      - run: python tools/site.py --require-firmware --require-sya
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

@@ -28,10 +28,11 @@ PlatformIO writes generated objects and downloaded libraries to `.pio/`. The rel
 ## From reset to Home
 
 1. The ROM loads the bootloader. The bootloader reads the partition table and transfers control to the selected application. The [flash map](HARDWARE.md#flash-layout) differs by chip.
-2. Arduino calls `setup()`. It attaches `StatusLog` and calls `Ark::os.begin(Ark::desktop(), true)`. The selected factory returns a static object. Installer links native app views from `SystemApps.cpp` or `MA/Stick.cpp`. On touch builds the Lua host can reuse two of Aurora's smooth fonts.
+2. Arduino calls `setup()`. It attaches `StatusLog` and calls `Ark::os.begin(Desk::startup(Ark::desktop()), true)` for package hosts. The independent Minimal example passes its desktop directly. Installer links native app views from `SystemApps.cpp` or `MA/Stick.cpp`. On touch builds the Lua host can reuse two of Aurora's smooth fonts.
 3. [Kernel.cpp](../lib/ArkOS/src/Kernel.cpp) sets up M5Unified on Stick, including the Plus2 power latch. Touch builds initialize LEDC, TFT_eSPI, landscape color order, XPT2046 and BOOT. The kernel opens serial at 115200 and turns on the backlight.
 4. Arduino calls `Ark::os.loop()` repeatedly. [Boot.cpp](../lib/ArkOS/src/Boot.cpp) owns the loop until startup completes. [BootBoard.cpp](../lib/ArkOS/src/BootBoard.cpp) checks the board and delegates digest verification to a FreeRTOS task. Installer's `check()` parses the saved source without executing it. [SafeMod](INSTALLER.md#startup-and-safemod) stays in its own loop, monitoring memory, idle hooks and response time. Normal boot probes optional I2C sensors after the ArkOS banner.
-5. The kernel initializes the clock, calls each registered module's `begin()` in registration order, then the desktop's `begin()`. Package hosts load appearance settings and scan app slots. [Installer](../src/desktops/Installer/Installer.cpp) shows its menu. If auto-start is enabled, after 1.6 seconds [Shell.cpp](../lib/ArkApps/src/Shell.cpp) creates a fresh Lua state, registers `ark`, loads the saved source in text mode and calls `draw()`.
+5. The kernel initializes the clock and calls each registered module's `begin()` in registration order. [RunRun](../lib/ArkApps/src/RunRun.cpp) coordinates protection, settings, first boot and desktop selection. The runtime keeps the USB protocol available even when the desktop is disabled. See [SYA!](SYA.md) for the entry points and recovery rules.
+6. [Installer](../src/desktops/Installer/Installer.cpp) shows its menu. If auto-start is enabled, after 1.6 seconds [Shell.cpp](../lib/ArkApps/src/Shell.cpp) creates a fresh Lua state, registers `ark`, loads the saved source in text mode and calls `draw()`.
 
 ## Application lifecycle
 

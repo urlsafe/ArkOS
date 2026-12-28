@@ -4,7 +4,7 @@ An `.apa` (ArkPackageApps) file contains one Lua application. A desktop (`.adesk
 
 ## Install and use Calculator
 
-1. Start Aurora or MinimalAurora. In **Settings → Wi-Fi → Connect**, enter the network name, press **Next**, enter the password and press **Join**. Wait for network time. Use a blank password for an open network.
+1. Start Aurora or MinimalAurora. In **Settings → Wi-Fi → Connect**, select a network, enter the password and press **Join**. Wait for network time. Use a blank password for an open network. For a hidden network choose **Hidden**, enter the name and press **Next**.
 2. Open **ArkStore** from Home or **Apps**. Select **Calculator** once to download and install it. Wait for **Installed. Open from Home.** Choose **Home** or press BOOT. On Stick hold A.
 3. Tap **Calculator** beside ArkStore. On Stick, cycle with B, move backward with a long B press and select with A. Use the same controls for calculator keys. Test `2 + 3 =` and `1 / 6 =`. Expect `5` and `0.166667`.
 4. On touch screens, swipe down from the top edge for notifications and back up to resume. Close Calculator with **×**, BOOT or a long A press. Launch it again without Wi-Fi to check offline storage.
@@ -22,6 +22,8 @@ For local testing, download [calculator.apa](https://urlsafe.github.io/ArkOS/app
 Touch Home shows ArkStore and the first two apps in slot order. **Apps** lists every installed app. Use **Next page** to cycle through groups of three. Select a name for **Open**, **Remove…** or **Back**. Deletion needs **Confirm removal**. To update an app, choose it in ArkStore again. An update uses the existing slot for that ID.
 
 Installer and standalone Aurora and MA share six slots (`arkapps/app0` through `app5`) in the 128 KiB `desks` partition. Changing the active desktop leaves the apps in place. The example Minimal firmware has no app runtime. Back up the board before changing its partition layout. A shell saved by 0.4.0 may lack the new shortcuts; choose MinimalAurora or reinstall Aurora from the new Installer menu.
+
+You can also install a local `.apa` over USB with [SYA!](SYA.md). With ZsaSH active, updating an existing app reserves space for the previous package. If a new version fails in an event or timer, open the app again to use the restored version. Removing an app removes its backup.
 
 ## Write an app
 

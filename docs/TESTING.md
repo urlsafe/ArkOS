@@ -21,6 +21,8 @@ Installer host tests exercise the real package parser, HTTP response handler and
 
 The boot fixtures simulate a stalled check, button bounce and holds, timer wrap, invalid images, corrupt Lua, low resources, SafeMod, sensor setup, unknown IDs and failed writes. Check all button timings, the two I2C addresses, power behavior and the panel on physical hardware before relying on recovery in the field.
 
+Both Installer fixtures also run `--system`: first and repeat setup, provider failure, damaged configuration, runtime and file rollback, headless timeouts, reconnect and rejected USB transfers. The full QEMU Installer scenario sends a real `.apa` over SYA! and reads the installed slot back. See the [Windows client checks](SYA.md#build-the-windows-client). Test OTA first on a spare dual-slot board with a full backup. Check power loss during transfer, rollback after a reset before confirmation and acceptance after a healthy boot. A passing host test does not establish bootloader behavior on hardware.
+
 ## Virtual boards
 
 On Windows x64, build the [Studio dependencies](../emulator/README.md#build-from-source) first. Install Pillow for pixel comparison and captures. Use an interactive Windows session for GUI tests.
@@ -32,6 +34,7 @@ python emulator/test_device.py -v
 python emulator/test_preview.py --out .pio/screenshots/preview
 python tools/test_boards.py
 python tools/test_cyd.py emulator dist/ArkOS-Installer-ili9341.bin --safe --out .pio/screenshots/safe
+python tools/test_cyd.py emulator dist/ArkOS-Installer-ili9341.bin --installer --headless --out .pio/screenshots/headless
 python tools/test_panels.py
 python tools/test_cyd.py emulator dist/ArkOS-Installer-ili9341.bin --installer --calculator --out .pio/screenshots/apps
 python emulator/test_studio.py --out .pio/screenshots/gui
@@ -40,7 +43,8 @@ python emulator/test_studio.py --out .pio/screenshots/gui
 - `test_device.py` compares the C/Python structures, fills the input queue, crosses the mouse timer wrap and checks that rejected images cannot overwrite saved virtual flash.
 - `test_preview.py` switches among the MA profiles, opens the keyboard, simulates Wi-Fi and installs Calculator on both Sticks and the S3 touch profile. It checks A/B clicks and holds on Stick and resumes Calculator after opening notifications on touch. It must create no virtual flash.
 - `test_boards.py` launches 13 classic ESP32 images in separate QEMU processes. It runs the full keyboard scenario on ILI9341 Aurora and MA, checks six variants with swipes and Settings, and verifies brightness on Minimal. The four Installer scenarios test Wi-Fi navigation, offline setup, the real SHA-256 check over UART, a rejected update and a fresh QEMU process using the same flash. To isolate the default Installer run `python tools/test_boards.py arkos`.
-- `--safe` presses BOOT three times on Check and twice on ArkOS, then checks that the isolated view ignores Installer USB commands. The default Installer run also submits a busy loop and a syntax error and confirms the saved Aurora still starts.
+- `--safe` presses BOOT three times on Check and twice on ArkOS, then checks that the isolated view ignores both Installer and SYA! USB commands. The default Installer run also submits a busy loop and a syntax error and confirms the saved Aurora still starts.
+- `--installer --headless` disables the desktop over USB, starts a new process with the same flash, presses BOOT and exercises the search timeout, black screen, heartbeat loss and reconnection. Only the temporary virtual board is affected.
 - `test_panels.py` compares the startup banners, Installer screens, Home, notifications, restored Home and Settings across matching desktops. It masks time and date. Run the full board matrix first.
 - `--calculator` writes the package into an isolated virtual NVS partition using the ESP-IDF generator. It compares the pixels for `2 + 3 =` with `5`, checks notification dismissal and verifies launch on both shells and after a restart. This tests stored packages offline; use hardware to test network delivery.
 - `test_studio.py` drives the Tk GUI, verifies pixel transfer and touch timing, cancels a dragged key, saves a PNG, tests BOOT and reset, and loads the standalone Minimal application.
@@ -75,7 +79,7 @@ python tools/site.py
 python -m http.server 8000 --bind 127.0.0.1 --directory .pio/site
 ```
 
-Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies screenshots, builds the search index and generates Web Serial manifests for available Installer images. `python tools/site.py --require-firmware` requires all seven boards. On pushes to `main` the Pages workflow builds and checks those targets before deploying `.pio/site`. The firmware workflow covers the 13 standalone builds and host tests.
+Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies screenshots, builds the search index and generates Web Serial manifests for available Installer images. `python tools/site.py --require-firmware --require-sya` requires all seven boards and the Windows setup executable. On pushes to `main` the Pages workflow builds and checks those targets before deploying `.pio/site`. The firmware workflow covers the 13 standalone builds and host tests.
 
 After deployment, run `python tools/site.py --verify-published` from the same revision with a local site build. It downloads all three catalogs, compares every package with the local bytes and its catalog digest, and checks all seven manifests, image headers and SHA-256 values shown by the web installer. CI and local firmware builds can have different timestamps.
 
