@@ -4,7 +4,7 @@
 
 ## CYD and E32R28T
 
-ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash and DIO at 40 MHz. Installer uses `desks4.csv`; standalone images use `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
+ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash and DIO at 40 MHz. Installer, Aurora and MA use [desks4.csv](../include/desks4.csv). Only the Minimal example uses `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
 
 | Function | ESP32 GPIO |
 |---|---|
@@ -20,7 +20,7 @@ The ST7789 color order is RGB for E32R28T and BGR for CYD. The initial landscape
 
 ## ESP32-S3 with 16 MB flash
 
-`arkos_s3_16mb`, `s3_16mb` and `ma_s3_16mb` target an ESP32-S3-DevKitC-1 with 16 MB flash, DIO at 80 MHz and **external SPI ILI9341 and XPT2046**. Installer uses `desks16.csv`; standalone images use `default_16MB.csv`. PSRAM is optional. An integrated CYD S3 may use different pins, parallel RGB, an I/O expander or capacitive touch. Check its exact model and schematic before using this profile. A different bus or touch controller needs driver work.
+`arkos_s3_16mb`, `s3_16mb` and `ma_s3_16mb` target an ESP32-S3-DevKitC-1 with 16 MB flash, DIO at 80 MHz and **external SPI ILI9341 and XPT2046**. All three builds use [desks16.csv](../include/desks16.csv). PSRAM is optional. An integrated CYD S3 may use different pins, parallel RGB, an I/O expander or capacitive touch. Check its exact model and schematic before using this profile. A different bus or touch controller needs driver work.
 
 | External device | ESP32-S3 GPIO |
 |---|---|
@@ -35,7 +35,7 @@ Disconnect power before wiring. Use a common ground and 3.3 V logic. Keep biased
 
 ## M5Stick with 8 MB flash
 
-Installer and native MA use M5Unified and M5GFX in landscape at 240 × 135. Installer uses `desks8.csv` and native MA uses `default_8MB.csv`. Their binaries are specific to the device. The name “Plus3” is ambiguous; check the printed SKU before using either profile.
+Installer and native MA use M5Unified and M5GFX in landscape at 240 × 135. Both use [desks8.csv](../include/desks8.csv). Their binaries are specific to the device. The name “Plus3” is ambiguous; check the printed SKU before using either profile.
 
 | Function | [StickC Plus2 K016-P2](https://docs.m5stack.com/en/core/M5StickC%20PLUS2) | [StickS3 K150](https://docs.m5stack.com/en/core/StickS3) |
 |---|---|---|
@@ -67,7 +67,7 @@ The 4 MB layout has one 3 MiB app partition. The 8 MB layout has two `0x330000` 
 
 ## Back up and flash
 
-**Installer changes the partition table.** Back up the entire board, including any old SPIFFS volume. Install the full image at `0x0` when migrating. A dedicated 128 KiB NVS partition named `desks` occupies the start of the former filesystem at `0x310000` (4 MB), `0x670000` (8 MB) or `0xc90000` (16 MB). A merged file stops after the app, so a saved shell can survive reflashing. To start fresh, after backing up, erase only that region with `python -m esptool --port COM5 erase_region 0x310000 0x20000` for the **4 MB Installer layout only**. Check the matching [partition CSV](../include) before using any erase command.
+**Installer, Aurora and MA use a dedicated package partition.** Back up the entire board, including any old SPIFFS volume. Install the full image at `0x0` when migrating. A 128 KiB NVS partition named `desks` occupies the start of the former filesystem at `0x310000` (4 MB), `0x670000` (8 MB) or `0xc90000` (16 MB). A merged file stops after the firmware, so a saved shell and apps can survive reflashing. Erasing this region removes all installed packages. After backing up, the command for the **4 MB Installer layout only** is `python -m esptool --port COM5 erase_region 0x310000 0x20000`. Check the matching [partition CSV](../include) before using any erase command.
 
 Use a reliable USB data cable. Close serial monitors before flashing. These commands use esptool 4.x in a separate Python environment. Substitute your port and the exact file. On Linux the port may be `/dev/ttyUSB0` or `/dev/ttyACM0`.
 
@@ -89,8 +89,16 @@ For S3 use `--chip esp32s3` with its matching file. Reset after a successful ver
 
 ## First hardware test
 
+| Wi-Fi | Time & weather | Appearance |
+|:---:|:---:|:---:|
+| ![Wi-Fi setup](screenshots/wifi.png) | ![Clock before network sync](screenshots/weather.png) | ![Theme, brightness and widgets](screenshots/appearance.png) |
+| **Bluetooth** | **Speaker** | **Microphone** |
+| ![Bluetooth controls](screenshots/bluetooth.png) | ![Speaker controls](screenshots/speaker.png) | ![Mic meter](screenshots/microphone.png) |
+
+These reference screens come from a virtual CYD. Check the actual radios and audio paths on your board.
+
 1. Open serial at 115200 (USB CDC on StickS3). Record the revision, environment, firmware checksum, version and desktop from `[ark]`. Check for unexpected resets and watch free heap.
-2. Check orientation, color order, brightness and all four corners. Try both swipes, the catalog, Settings and BOOT. On Stick, test clicks and holds for both buttons.
-3. In Wi-Fi → Connect, type `qwertyui`, delete it, then enter your 2.4 GHz network details. Verify masking, IP and gateway ping. Confirm the local time and weather. Time needs UDP 123; weather needs DNS and HTTPS.
+2. Check orientation, color order, brightness and all four corners. Swipe down from the top and back up. Try Settings and BOOT. On Stick, test Alerts, clicks and holds for both buttons.
+3. In Settings → Wi-Fi → Connect, type `qwertyui`, delete it, then enter your 2.4 GHz network details. Verify masking, IP and gateway ping. Confirm local time and weather. Time needs UDP 123; weather needs DNS and HTTPS. [Install Calculator](APPS.md) and verify offline launch after a restart.
 4. Use a matching SPP or BLE UART client. Subscribe to BLE TX, test **Send hello**, disconnect and restart the server.
 5. Start with low audio volume. Test the speaker, start the mic meter and compare silence with speech. Leave the screen and test the speaker again. If reporting problems, use the [test checklist](TESTING.md#reporting-a-problem).

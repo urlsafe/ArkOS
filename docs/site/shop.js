@@ -1,7 +1,7 @@
 const find = sel => document.querySelector(sel);
 const catalog = find('#catalog');
 const status = find('#shop-state');
-const origins = [catalog.dataset.url, 'desktops/'];
+const origins = ['desktops/v3/', catalog.dataset.url];
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 async function hash(data) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
@@ -39,7 +39,7 @@ async function download(item, button) {
       status.textContent = `${name} · SHA-256 verified`;
       button.disabled = false;
       return;
-    } catch { /* Try the Pages mirror. */ }
+    } catch { /* Try the next origin. */ }
   }
   status.textContent = 'Package unavailable or checksum mismatch. Reload the shop and retry.';
   button.disabled = false;
@@ -81,9 +81,9 @@ async function load() {
       const items = JSON.parse(new TextDecoder().decode(await get(origin + 'catalog.json',4096)));
       if (!check(items)) continue;
       catalog.replaceChildren(...items.map(render));
-      if (origin !== origins[0]) status.textContent = 'Showing the GitHub Pages mirror.';
+      if (origin !== origins[0]) status.textContent = 'Showing desktops from Supabase Storage.';
       return;
-    } catch { /* The public mirror works when the free project is paused. */ }
+    } catch { /* Try the next origin. */ }
   }
   catalog.textContent = 'The shop is temporarily unavailable. MinimalAurora is built into Installer.';
 }

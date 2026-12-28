@@ -32,8 +32,14 @@ At a kernel or hardware fault, press twice for SafeMod. Confirmed faults stop no
 
 ## Choose and switch desktops
 
+| Aurora | MinimalAurora |
+|:---:|:---:|
+| ![Aurora in Installer](screenshots/lua-aurora.png) | ![MinimalAurora in Installer](screenshots/lua-minimalaurora.png) |
+| **Ember** | **Terminal** |
+| ![Ember stopwatch](screenshots/lua-ember.png) | ![Terminal command palette](screenshots/lua-terminal.png) |
+
 - **Aurora** downloads the shell over Wi-Fi. Tap or press BOOT during the splash to skip it. On Stick press A.
-- **MinimalAurora** runs the [offline recovery shell](../desktops/minimalaurora.adesk) embedded in the firmware. It opens immediately, skips animations and updates just the affected shortcuts on a swipe or button press.
+- **MinimalAurora** runs the [offline recovery shell](../desktops/minimalaurora.adesk) embedded in the firmware. It opens immediately and skips animations. Both desktops support [ArkStore and .apa apps](APPS.md).
 - **Desktop shop** lists the official and community shells. Use **Next page** to cycle through groups of three. Select a name to download, start and save it.
 - **Wi-Fi setup** opens the native radio screen. Select **Connect**, enter the exact 2.4 GHz network name, choose **Next**, enter the key and select **Join**. If an online install opened setup, it resumes on connection. Wi-Fi credentials stay in RAM. The clock and [weather services](API.md#clock-and-weather) start when connected.
 - **Resume** reloads your saved shell from flash. Only one shell is saved. Keep your own copies to switch back over USB.
@@ -101,7 +107,7 @@ Write ordinary Lua 5.4 code: functions, locals, tables, closures, arithmetic, lo
 | `event(kind, x, y)` | Required. Receives one event at a time. Decide what to redraw. Return quickly so the kernel can poll input and audio. |
 | `tick()` | Required if you use `ark.after(ms)`. Called once at or after the deadline. Schedule again to animate. |
 
-Touch events: `down`, `tap`, `cancel`, `left`, `right`, `home` (BOOT). Use `x,y` for touches. Capture the pressed target on `down` for precise keys, activate on `tap` and cancel on a drag. Stick events: `select` (A), `next` (B), `previous` (hold B). Holding A on Home is reserved for Installer. Both platforms send `minute`, `wifi`, `bluetooth`, `ping` and `weather` changes. Read fresh values inside the handler.
+Touch events: `down`, `tap`, `cancel`, `left`, `right`, `swipedown`, `swipeup`, `home` (BOOT). Swipe coordinates refer to the initial contact. A downward swipe starting in the first 28 rows opens Notifications and sends `cancel` to the underlying view. Capture the pressed target on `down` for precise keys, activate on `tap` and cancel on a drag. Stick events: `select` (A), `next` (B), `previous` (hold B). Holding A on Home is reserved for Installer. Both platforms send `minute`, `wifi`, `bluetooth`, `ping` and `weather` changes. Read fresh values inside the handler.
 
 | API | Behavior |
 |---|---|
@@ -112,7 +118,10 @@ Touch events: `down`, `tap`, `cancel`, `left`, `right`, `home` (BOOT). Use `x,y`
 | `ark.line(x1,y1,x2,y2,rgb)` | Single-pixel line between two points. |
 | `ark.text(x,y,value,rgb[,scale])` | Top-left aligned, transparent background, 6 × 8 cells at scale 1. Scales 1–4. Up to 96 bytes. Printable ASCII; other bytes become `?`. Labels clip on the right. Erase the old area before writing a shorter label. |
 | `ark.info(key)` | `time`, `date`, `weather` return strings. `sensor` returns the last configured module name or `None`. `uptime` (seconds), `heap` (free bytes) and `volume` (percent) return integers. `wifi`, `bluetooth` and `synced` report connection, enabled radio and clock sync as booleans. |
-| `ark.open(id)` | Request `apps`, `settings`, `wifi`, `bluetooth`, `speaker`, `mic`, `weather`, `about` or `installer` from a user event or timer. The last request runs after the callback returns. |
+| `ark.info(key)` for appearance | `theme` is 0 (Aurora), 1 (Midnight) or 2 (Ember). `widgets` is a boolean; `brightness` is 20–100 in percent. Read them again in `draw()`. |
+| `ark.smooth(x,y,value,fg,bg[,large])` | Optional on touch Installer. Draw up to 32 printable ASCII bytes. Test `if ark.smooth then` and fall back to `ark.text` on other hosts. An optional final background color on rounded rectangles and circles also enables smoothing here. |
+| `ark.open(id)` | Desktop only. Request `apps`, `arkstore`, `notifications`, `settings`, `wifi`, `bluetooth`, `speaker`, `mic`, `weather`, `about` or `installer` from an event or timer. The last request runs after the callback returns. |
+| `ark.app(i)` / `ark.launch(i)` | Desktop only. Read an installed name by index (1–6) or `nil` for an empty position. Launch an existing index from an event or timer. Rebuild shortcuts from the current list on each `draw()`. |
 | `ark.after(ms)` | Replace the shell's one pending timer. Use 1–60,000 ms (minimum actual delay 16 ms), or zero to cancel. Timers pause while system apps own the screen; overdue work runs on return. |
 | `ark.trace(label)` | Print a short `[ui]` marker at 115200 baud. Use up to 40 ASCII letters, digits, spaces, dots, hyphens or underscores. |
 
@@ -120,7 +129,7 @@ Coordinates are integer pixels from `(0,0)` at the top left. Keep shapes entirel
 
 ## Runtime limits
 
-[Shell.cpp](../src/desktops/Installer/Shell.cpp) creates a separate Lua state with a 56 KiB allocation limit. Loading, parsing and live objects share the budget. Each protected callback has an instruction hook at roughly 60,000 Lua instructions, 512 drawing or trace calls and a drawing budget equivalent to five screens. A trace costs half a screen. The first callback includes file initialization and `draw()`. Large code or data can exhaust memory before the file size limit. Draw small changed regions. Use timers instead of a busy loop.
+[Shell.cpp](../lib/ArkApps/src/Shell.cpp) creates a separate Lua state with a 56 KiB allocation limit. Loading, parsing and live objects share the budget. Each protected callback has an instruction hook at roughly 60,000 Lua instructions, 512 drawing or trace calls and a drawing budget equivalent to five screens. A trace costs half a screen. The first callback includes file initialization and `draw()`. Large code or data can exhaust memory before the file size limit. Draw small changed regions. Use timers instead of a busy loop.
 
 The runtime has no raw filesystem, HTTP, GPIO, native module loader, debug library or access to Wi-Fi credentials. System apps own credential input. These limits help recovery; this early alpha has no process isolation. A shell can imitate another screen. Only enter credentials in the trusted Installer or native Wi-Fi view. Review code before installing it.
 
@@ -132,15 +141,17 @@ The Web Serial client opens at 115200 baud. Each ASCII command ends with LF. Sen
 
 ## Storage and recovery
 
-[Store.cpp](../src/desktops/Installer/Store.cpp) uses fixed HTTPS origins, the ESP-IDF certificate bundle and no redirects. [Package.cpp](../src/desktops/Installer/Package.cpp) parses the catalog and header. Installer checks ID, name, author, size and SHA-256 against the catalog. HTTPS and the publishing account protect the index. There are no independent author signatures. A USB hash verifies the transfer only.
+[Store.cpp](../lib/ArkApps/src/Store.cpp) uses fixed HTTPS origins, the ESP-IDF certificate bundle and no redirects. [Package.cpp](../lib/ArkApps/src/Package.cpp) parses the catalog and header. Installer checks ID, name, author, size and SHA-256 against the catalog. HTTPS and the publishing account protect the index. There are no independent author signatures. A USB hash verifies the transfer only.
 
 After verifying a candidate in RAM, Installer compiles it, runs its top-level code and calls `draw()` before writing the original source to `arkdesk/active` in the `desks` NVS partition. An invalid transfer, syntax error or failed first draw leaves the previous shell available through **Resume**. Errors in later events or timers stop the shell and return to Installer. There is no automatic rollback for those errors. Select MinimalAurora to replace a faulty shell offline.
 
-If an online install fails, check DNS, HTTPS and NTP (UDP 123). Wait for weather sync to finish. Supabase Storage is the primary origin. The GitHub Pages mirror handles transport and HTTP failures, including a paused free project. Reload the catalog after an integrity error. Wi-Fi emulation in CYD Studio is limited; use offline setup or the automated UART scenario there.
+If an online install fails, check DNS, HTTPS and NTP (UDP 123). Wait for weather sync to finish. The board tries Supabase Storage first and falls back to GitHub Pages on transport or HTTP errors. The web shop uses the catalog on GitHub Pages first. Reload the catalog after an integrity error. Wi-Fi emulation in CYD Studio is limited; use offline setup or the automated UART scenario there.
 
 ## Publish a desktop
 
 1. Add `<id>.adesk` under [desktops/](../desktops). Choose a unique ID. Credit the author and use code you have permission to distribute under the project license.
 2. Run `python tools/desks.py` and `python tools/test_host.py`. Check app access, navigation, startup, a cold boot and both screen sizes. The catalog holds 16 entries and 4,096 bytes including both official defaults. Include screenshots and test details in a [pull request](https://github.com/urlsafe/ArkOS/pulls).
 3. A maintainer reviews the code, behavior and resource use. GitHub Pages publishes the mirror after merge. Public users can read the shop. A submission grants no storage privileges.
-4. Maintainers: use the public Supabase Storage bucket `arkos-desktops`, path `v2/`, 16,384-byte object limit, `text/plain` and `application/json` MIME types, and no anonymous write policies. On a trusted workstation provide a server-side project key via `ARKOS_STORAGE_KEY` and run `python tools/desks.py --publish`. Add `--configure-bucket` once to update the file size and MIME limits on the existing public bucket. The tool uploads reviewed files first, uploads `catalog.json` last and verifies the public bytes. Never put keys in firmware, a website, PR or commit. For a private fork change the URLs in [desks.py](../tools/desks.py) and `Store.cpp`, then rebuild firmware and site.
+4. Maintainers: use the public Supabase Storage bucket `arkos-desktops`, path `v3/`, 16,384-byte object limit, `text/plain` and `application/json` MIME types, and no anonymous write policies. On a trusted workstation provide a server-side project key via `ARKOS_STORAGE_KEY` and run `python tools/desks.py --publish`. Add `--configure-bucket` once to update the file size and MIME limits on the existing public bucket. The tool uploads reviewed files first, uploads `catalog.json` last and verifies the public bytes. Never put keys in firmware, a website, PR or commit. For a private fork change the URLs in [desks.py](../tools/desks.py) and `Store.cpp`, then rebuild firmware and site.
+
+Keep `desktops/0.4.0/` unchanged: the site publishes it at `desktops/` for older devices. App-aware shells use `desktops/v3/`. The `-- ArkOS/2` header still describes the source format.

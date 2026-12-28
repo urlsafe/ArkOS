@@ -7,6 +7,7 @@ import shutil
 import sys
 import hashlib
 from urllib.parse import urlsplit
+from urllib.request import urlopen
 
 from markdown import Markdown
 from pygments.formatters import HtmlFormatter
@@ -20,6 +21,7 @@ VERSION = json.loads((ROOT/'lib/ArkOS/library.json').read_text(encoding='utf8'))
 PAGES = {
     'README.md': ('overview.html', 'Getting started'),
     'docs/INSTALLER.md': ('packages.html', 'Installer & .adesk'),
+    'docs/APPS.md': ('apps.html', 'ArkStore & .apa'),
     'docs/HARDWARE.md': ('hardware.html', 'Hardware & flashing'),
     'emulator/README.md': ('studio.html', 'CYD Studio'),
     'docs/DESKTOP.md': ('desktop.html', 'Create a desktop'),
@@ -39,8 +41,23 @@ BOARDS = {
 }
 
 
+def validate_image(data, name, chip, mb):
+    offset = 0 if chip=='ESP32-S3' else 4096
+    for pos in (offset, 0x10000):
+        if (len(data)<pos+24 or data[pos]!=0xe9 or 1 << (data[pos+3]>>4)!=mb or
+                int.from_bytes(data[pos+12:pos+14],'little') != (9 if offset==0 else 0)):
+            raise ValueError(f'{name}: incompatible image header')
+    if any(marker not in data for marker in (b'ArkOS-Installer', VERSION.encode()+b'\0',
+            (ROOT/'desktops/minimalaurora.adesk').read_bytes()+b'\0',
+            b'https://urlsafe.github.io/ArkOS/apps/', b'https://urlsafe.github.io/ArkOS/desktops/v3/')):
+        raise ValueError(f'Stale firmware: {name}')
+
+
 def distribution():
-    desks.build(OUT/'desktops')
+    # Older hosts do not implement ark.app or ark.launch. Keep their original catalog intact.
+    desks.build(OUT/'desktops',source=ROOT/'desktops/0.4.0')
+    desks.build(OUT/'desktops/v3')
+    desks.build(OUT/'apps',apps=True)
     folder = OUT/'firmware'
     folder.mkdir()
     options = []
@@ -49,13 +66,7 @@ def distribution():
         if not image.is_file() and '--require-firmware' not in sys.argv:
             continue
         data = image.read_bytes()
-        offset = 0 if chip=='ESP32-S3' else 4096
-        for pos in (offset, 0x10000):
-            if (data[pos]!=0xe9 or 1 << (data[pos+3]>>4)!=mb or
-                    int.from_bytes(data[pos+12:pos+14],'little') != (9 if offset==0 else 0)):
-                raise ValueError(f'{image.name}: incompatible image header')
-        if b'-- ArkOS/2|minimalaurora|' not in data or b'ArkOS-Installer' not in data or VERSION.encode()+b'\0' not in data:
-            raise ValueError(f'Stale firmware: {image.name}')
+        validate_image(data, image.name, chip, mb)
         (folder/image.name).write_bytes(data)
         manifest = {'name':f'ArkOS · {name}', 'version':VERSION, 'new_install_prompt_erase':False,
                     'builds':[{'chipFamily':chip,'parts':[{'path':image.name,'offset':0}]}]}
@@ -72,6 +83,8 @@ def rewrite(match, source):
     attr, ref = match.groups()
     ref = ref.replace('https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/',
                       '../docs/screenshots/')
+    if ref.startswith('https://urlsafe.github.io/ArkOS/apps/'):
+        return f'{attr}="{ref.removeprefix("https://urlsafe.github.io/ArkOS/")}"'
     url = urlsplit(ref)
     if url.scheme or not url.path:
         return match.group()
@@ -154,7 +167,51 @@ def check():
                 raise ValueError(f'{page.name}: broken link {ref}')
 
 
+def verify_published(base='https://urlsafe.github.io/ArkOS/'):
+    """Check the device URLs against the local site and the web installer's own digests."""
+    def get(path, limit):
+        with urlopen(base+path, timeout=30) as response:
+            data = response.read(limit+1)
+            if response.status!=200 or response.url!=base+path or len(data)>limit:
+                raise ValueError(f'Unexpected response: {path}')
+            return data
+
+    for directory, ext in [('apps', '.apa'), ('desktops/v3', '.adesk'), ('desktops', '.adesk')]:
+        index = directory+'/catalog.json'
+        data = get(index, 4096)
+        if data != (OUT/index).read_bytes():
+            raise ValueError(f'Catalog differs from the local build: {index}')
+        items = json.loads(data)
+        for item in items:
+            path = directory+'/'+item['id']+ext
+            payload = get(path, item['bytes'])
+            if (payload != (OUT/path).read_bytes() or len(payload)!=item['bytes'] or
+                    hashlib.sha256(payload).hexdigest()!=item['sha256']):
+                raise ValueError(f'Package mismatch: {path}')
+        print(f'{index}: {len(items)} packages matched byte for byte')
+
+    # CI rebuilds each image. Its build time may differ from the local one.
+    html = get('install.html', 128*1024).decode('utf8')
+    hashes = dict(re.findall(r'<option value="([\w-]+)" data-sha="([0-9a-f]{64})"',html))
+    if hashes.keys()!=BOARDS.keys():
+        raise ValueError('Unexpected board list in install.html')
+    for suffix, (_, chip, mb) in BOARDS.items():
+        manifest = f'firmware/{suffix}.json'
+        meta = json.loads(get(manifest, 4096))
+        name = f'ArkOS-Installer-{suffix}.bin'
+        if meta['version']!=VERSION or meta['builds']!=[{'chipFamily':chip,'parts':[{'path':name,'offset':0}]}]:
+            raise ValueError(f'Unexpected manifest: {manifest}')
+        image = get('firmware/'+name, mb<<20)
+        validate_image(image, name, chip, mb)
+        if hashlib.sha256(image).hexdigest()!=hashes[suffix]:
+            raise ValueError(f'Installer checksum mismatch: {name}')
+        print(f'{name}: {len(image)} bytes, {VERSION}, SHA-256 verified')
+
+
 def main():
+    if '--verify-published' in sys.argv:
+        verify_published()
+        return
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
@@ -167,7 +224,7 @@ def main():
     (OUT/'syntax.css').write_text(css, encoding='utf8')
     search=[]
     home = (ASSETS/'hero.html').read_text(encoding='utf8')
-    body = home.format(wordmark=wordmark(), version=VERSION, release=REPO+'/releases/tag/'+VERSION)
+    body = home.format(wordmark=wordmark(), version=VERSION, release=REPO+'/releases')
     page('index.html', 'Home', body, home=True)
     distribution()
     for key in PAGES:

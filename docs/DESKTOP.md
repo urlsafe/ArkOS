@@ -106,12 +106,12 @@ The CYD outputs are `dist/ArkOS-Counter-ili9341.bin` and `dist/ArkOS-Counter-ili
 
 ## 4. Verify behavior
 
-1. Load the full CYD image in Studio. Look for `[ark] ArkOS 0.4.0, desktop: Counter` in UART. Expect `Count: 0` and a time. The bundled MA preview is fixed to MA; use a physical Plus2 for the custom Stick firmware.
+1. Load the full CYD image in Studio. Look for `[ark] ArkOS 0.5.0-dev, desktop: Counter` in UART. Expect `Count: 0` and a time. The bundled MA preview is fixed to MA; use a physical Plus2 for the custom Stick firmware.
 2. Tap twice. The number should become 2. Drag horizontally: this example ignores swipes, so the number should stay at 2.
 3. Press BOOT, or hold A on Stick. The count returns to zero. The title should remain stable during updates. Check the next minute change.
 4. After [checking the hardware](HARDWARE.md), upload with `python -m platformio run -e counter_cyd -t upload --upload-port COM5`. Substitute the actual environment and port. Open `python -m platformio device monitor -b 115200 -p COM5`.
 
-For an experiment, keep these environments in a separate copy of the project. The official `tools/release.py` checks the bundled desktops and apps by symbol. Before distributing a new desktop, add matching checks there, add it to the CI matrix and make sure the output names are unique. When switching back, build the original environment again. There is no runtime desktop installer.
+For an experiment, keep these environments in a separate copy of the project. The official `tools/release.py` checks the bundled desktops and apps by symbol. Before distributing a new desktop, add matching checks there, add it to the CI matrix and make sure the output names are unique. Native desktop changes require a rebuild. For runtime switching use [Installer and Lua](INSTALLER.md).
 
 ## 5. Reuse the touch apps
 
@@ -119,18 +119,16 @@ For a new touch theme that keeps Settings, the catalog, the keyboard and service
 
 | Method | What your theme draws |
 |---|---|
-| `begin()` | Call `show(Screen::Home)` when ready. It sets screen state and draws the panel and content |
-| `drawDesktop()` | The 320 × 204 area above the panel. Use `_page` to select the icon labels |
+| `begin()` | Call `Apps::appearance().load()` and `Desk::launcher.scan()`, then `show(Screen::Home)`. Include `Launcher.h`. |
+| `drawDesktop()` | The 320 × 204 area above the panel. Use `Desk::launcher.count()` and zero-based `Desk::launcher.name(i)` for shortcuts. |
 | `drawPanel()` | The bottom 36 rows. `title()` returns the current app name |
 | `refreshClock()` | Time, date and weather regions on Home |
-| `refreshPage()` | Optional optimized repaint of the icons and page indicator; defaults to `drawDesktop()` |
 | `refreshPanelClock()` | Optional panel time update; defaults to `drawPanel()` |
-| `pressIcon(index, pressed)` | Optional feedback on touch-down and cancellation |
 
 Keep the shared hit regions aligned with your drawing:
 
-- `x = 4…213`, `y = 10…89`: three 70-pixel cells. Page one opens Settings, Wi-Fi and Bluetooth. Page two opens Speaker, Microphone and Weather.
-- `y = 170…203`: toggle page. The remaining area to the right of the icons or below them opens Weather.
+- `x = 4…213`, `y = 12…88`: three 70-pixel cells for ArkStore and the first two installed apps. Leave unused cells empty.
+- Swipe down from `y = 0…27` to open Notifications. Swipe up to close and repaint the current view.
 - `y = 204…239`: `x < 45` toggles Apps, `x ≥ 278` toggles Settings and the middle returns home. The close button on app screens is at the top right.
 
 If you override `onEvent()` or `tick()`, forward unhandled work to `Apps::TouchDesktop::onEvent(e)` or `Apps::TouchDesktop::tick(now)`. Otherwise the keyboard, navigation or microphone meter may stop responding. For a different layout and gesture policy, start from `Ark::Desktop` as in Counter. The Stick layout has its own [button implementation](../src/desktops/MA/Stick.cpp).

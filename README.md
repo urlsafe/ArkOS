@@ -1,12 +1,12 @@
 # ArkOS for ESP32 and ESP32-S3
 
-**0.4.0 · Early alpha · In development**
+**0.5.0-dev · Early alpha · In development**
 
-ArkOS is a small firmware core for CYD, ESP32-S3 and M5Stick. Flash it once, then download or write desktop shells without reflashing. The core runs on Arduino-ESP32 and FreeRTOS and provides clock, weather, audio, Wi-Fi and Bluetooth services. CYD Studio runs classic ESP32 images on Windows.
+ArkOS is modular firmware for CYD, ESP32-S3 and M5Stick. Flash Installer once, choose a Lua desktop and install apps from ArkStore. The core runs on Arduino-ESP32 and FreeRTOS and provides clock, weather, audio, Wi-Fi and Bluetooth services. CYD Studio runs classic ESP32 images on Windows.
 
 [Install from your browser](https://urlsafe.github.io/ArkOS/install.html) · [Desktop shop](https://urlsafe.github.io/ArkOS/shop.html) · [Documentation](https://urlsafe.github.io/ArkOS/) · [0.4.0 pre-release](https://github.com/urlsafe/ArkOS/releases/tag/0.4.0) · [Report an issue](https://github.com/urlsafe/ArkOS/issues)
 
-> Hardware validation is pending. Check your chip, flash capacity, display controller and wiring before flashing. The 16 MB S3 build assumes external SPI modules. An integrated board sold as “CYD S3” may use a different display bus or touch controller.
+> This guide covers the development build. The 0.4.0 downloads predate ArkStore. Online installs need the matching catalogs on GitHub Pages. Hardware validation is pending. Check your chip, flash capacity, display controller and wiring before flashing. The 16 MB S3 build assumes external SPI modules. An integrated board sold as “CYD S3” may use a different display bus or touch controller.
 
 ## Start with ArkOS-Installer
 
@@ -18,27 +18,35 @@ ArkOS is a small firmware core for CYD, ESP32-S3 and M5Stick. Flash it once, the
 
 Each `.adesk` contains readable Lua source. It draws the interface, handles input, keeps state and schedules its own updates. For example, [Ember](desktops/ember.adesk) implements a stopwatch entirely in the file. ArkOS supplies drawing primitives and system apps. Install only code you trust. The [shell guide](docs/INSTALLER.md) includes a working example, the Lua API and recovery instructions.
 
+## Install Calculator
+
+1. In Aurora or MinimalAurora open **Settings → Wi-Fi → Connect**. Join a 2.4 GHz network and allow time for clock synchronization.
+2. Return Home, open **ArkStore** and select **Calculator**. After the installation message choose **Home**.
+3. Open **Calculator** from its new shortcut. Try `12 + 34 =`. Close with **×** or hold A on Stick. The app stays installed across reboots and desktop changes.
+
+**Apps** lists all installed packages. Select an app to open or remove it. Select it again in ArkStore to update it. See the [ArkStore and .apa guide](docs/APPS.md) for the file format, an example and offline testing.
+
 ## Desktops
 
 | Aurora | MA | Settings |
 |:---:|:---:|:---:|
 | ![Aurora home](docs/screenshots/home.png) | ![MA home](docs/screenshots/ma.png) | ![Settings](docs/screenshots/settings.png) |
 
-- **[Aurora](desktops/aurora.adesk)** uses a skippable splash, wallpaper, two pages, a weather widget and a bottom panel on touch boards.
+- **[Aurora](desktops/aurora.adesk)** uses a skippable splash, wallpaper, app shortcuts, a weather widget and a bottom panel on touch boards.
 - **[MinimalAurora](desktops/minimalaurora.adesk)** opens directly on Home. It keeps all the apps and skips animations and wallpaper. Each shell implements its own two-button interface on Stick.
 - **[Terminal](desktops/terminal.adesk)** has a command palette and live diagnostics. **[Ember](desktops/ember.adesk)** pairs audio shortcuts with a stopwatch.
-- The screenshots above show the standalone C++ builds. The downloadable shells draw their own artwork and use the device's built-in font.
+- The screenshots above show the standalone C++ builds. The downloadable shells draw their own artwork. Aurora can use smooth labels on touch Installer builds.
 - **[Minimal](src/desktops/Minimal/Minimal.cpp)** is a single-file example. Tap to change brightness. BOOT restores full brightness.
 
 ## Try it on Windows
 
-Extract [CYD-Studio-win64.zip](https://github.com/urlsafe/ArkOS/releases/download/0.4.0/CYD-Studio-win64.zip) in full and run `CYD-Studio.exe`. The default CYD profile boots Aurora. Press **Открыть .bin** (Open) and choose `firmware/ArkOS-Installer-ili9341.bin` to try the offline menu and MinimalAurora.
+Extract the matching `CYD-Studio-win64.zip` in full and run `CYD-Studio.exe`. The default CYD profile boots Aurora. Press **Открыть .bin** (Open) and choose `firmware/ArkOS-Installer-ili9341.bin` to try the offline menu and MinimalAurora. In the development build, the **MA · UI** profiles provide a simulated ArkStore with a local copy of Calculator.
 
 Four classic ESP32 profiles execute `.bin` images in QEMU. The three profiles marked **MA · UI** run the desktop's C++ code with simulated drivers for StickC Plus2, StickS3 and ESP32-S3. See the [Studio guide](emulator/README.md) for controls, English translations of the Russian UI and limitations.
 
 ## Choose a firmware image
 
-Download [ArkOS-0.4.0.zip](https://github.com/urlsafe/ArkOS/releases/download/0.4.0/ArkOS-0.4.0.zip) for sources, 20 full images and 20 application binaries. Look in `ArkOS/dist/`. Choose one of the first seven images for runtime packages. The remaining 13 are standalone builds for native desktop development. The [hardware guide](docs/HARDWARE.md) covers wiring, calibration, backup and flashing.
+The firmware ZIP contains sources, 20 full images and 20 application binaries in `ArkOS/dist/`. The first seven targets support `.adesk` desktops and `.apa` apps. Standalone Aurora and MA support `.apa` apps with a fixed native desktop. Minimal is a small C++ example without a package host. The [hardware guide](docs/HARDWARE.md) covers wiring, calibration, backup and flashing.
 
 | Board and LCD | PlatformIO environment | Full image at 0x0 |
 |---|---|---|
@@ -63,7 +71,7 @@ Download [ArkOS-0.4.0.zip](https://github.com/urlsafe/ArkOS/releases/download/0.
 | M5StickC Plus2 | `stickc_plus2` | `ArkOS-MA-stickc-plus2.bin` |
 | M5StickS3 | `sticks3` | `ArkOS-MA-sticks3.bin` |
 
-Full images overwrite the bootloader, partition table and existing settings in the written range. Installer needs its own `desks` partition. Use the full image when switching from standalone firmware. Use `*-app.bin` at `0x10000` only with an existing compatible bootloader, layout and selected application slot. Back up the device first.
+Full images overwrite the bootloader, partition table and existing settings in the written range. All package hosts need the `desks` partition. Back up the board and use a full image when migrating from an older standalone build. Use `*-app.bin` at `0x10000` only with a compatible bootloader, layout and selected application slot.
 
 ## Build from source
 
@@ -79,11 +87,13 @@ Replace the names with your environment from the table. `python tools/images.py 
 
 ## Use the interface
 
-In Aurora, swipe left or right on Home, or tap the page indicator. The bottom-left icon opens **Apps** with Network, Audio and System categories. Within a system app, tap the middle of the panel for Home and the gear for **Settings**. **About ArkOS** contains `This is test!`. On Stick, B advances, A selects and holding A goes back or home. Other shells define their own gestures and shortcuts.
+- **Settings** (bottom right) groups Wi-Fi, Bluetooth, speaker, microphone, time and weather, appearance and About ArkOS. **Appearance** saves a theme, backlight level and Home widget preference. In Installer, **Desktops** returns to the desktop selector.
+- **Notifications:** drag down from the top edge to see time, radio status and weather. Swipe up or tap **×** to return to the same screen, including the Wi-Fi editor or a running app.
+- **Stick:** B advances, hold B for the previous item, A selects and holding A goes back. Select **Alerts** for notifications. Custom shells can define their own shortcuts.
 
-| Apps | Wi-Fi keyboard | About ArkOS |
+| Apps | Wi-Fi keyboard | Notifications |
 |:---:|:---:|:---:|
-| ![Apps by category](docs/screenshots/menu.png) | ![SSID keyboard](docs/screenshots/keyboard.png) | ![Version and test message](docs/screenshots/about.png) |
+| ![Apps and ArkStore](docs/screenshots/menu.png) | ![SSID keyboard](docs/screenshots/keyboard.png) | ![Notification panel](docs/screenshots/notifications.png) |
 
 Wi-Fi uses 2.4 GHz. Enter an SSID, select **Next**, enter the password and select **Join**. A blank password selects an open network. Wi-Fi credentials are held in RAM. After connecting, the device requests network time and uses GeoJS and Open-Meteo for approximate location, weather and UTC offset. See [network privacy and fixed coordinates](docs/API.md#clock-and-weather). Bluetooth starts only on request.
 
@@ -91,6 +101,7 @@ Wi-Fi uses 2.4 GHz. Enter an SSID, select **Next**, enter the password and selec
 
 - [Project structure and implementation](docs/ARCHITECTURE.md) — boot, event order, rendering and background tasks.
 - [Create an .adesk desktop](docs/INSTALLER.md) — Lua callbacks, USB transfer, recovery and publishing.
+- [Create an .apa app](docs/APPS.md) — ArkStore, Lua app lifecycle and testing.
 - [Build a native desktop](docs/DESKTOP.md) — a C++ example, shared apps, button input and modules.
 - [API reference](docs/API.md) — event semantics, service states and limits.
 - [Hardware and flashing](docs/HARDWARE.md) — pin maps, board differences and bring-up.
@@ -99,6 +110,6 @@ Wi-Fi uses 2.4 GHz. Enter an SSID, select **Next**, enter the password and selec
 
 ## Licenses
 
-The Installer includes [Lua 5.4.8](lib/ArkLua/README.md), copyright © 1994–2025 Lua.org, PUC-Rio, under the [MIT license](lib/ArkLua/src/lua.h).
+Installer, Aurora and MA include [Lua 5.4.8](lib/ArkLua/README.md), copyright © 1994–2025 Lua.org, PUC-Rio, under the [MIT license](lib/ArkLua/src/lua.h).
 
 ArkOS firmware and documentation: [MIT](LICENSE). Poppins: [SIL OFL](tools/fonts/Poppins-OFL.txt). CYD Studio: [GPL-2.0-or-later](emulator/LICENSE), derived in part from [Wontfallo/CYD-Emulator](https://github.com/Wontfallo/CYD-Emulator). See [Studio credits](emulator/README.md#sources-and-licenses) for QEMU and other components. Weather data by [Open-Meteo](https://open-meteo.com/) and location by [GeoJS](https://www.geojs.io/).

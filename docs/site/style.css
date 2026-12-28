@@ -160,6 +160,8 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .actions a{font-size:14px;padding:11px 15px;gap:10px}
 }
 @media(max-width:880px){
+  .top{gap:16px}
+  .git,.brand span{display:none}
   .layout{display:block;padding-top:32px}
   .menu{display:block}
   nav{display:none}
@@ -170,7 +172,6 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .directories{gap:7%}
 }
 @media(max-width:700px){
-  .git,.brand span{display:none}
   .shortcut{font-size:13px}
   .reading .shortcut{display:none}
   :root{--bar:62px}
@@ -206,4 +207,9 @@ dialog form{padding:12px 16px;border-bottom:1px solid var(--line);gap:16px}
   .top{gap:9px}
   .actions a{gap:6px;padding:11px 10px;font-size:13px;line-height:20px}
   .actions a:last-child span{display:none}
+}
+@media(max-width:345px){
+  .landing .top{gap:7px}
+  .landing .shortcut{font-size:12px}
+  .landing #search{padding-inline:3px}
 }

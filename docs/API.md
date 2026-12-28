@@ -26,6 +26,7 @@ With diagnostics enabled, `Desktop::check()` runs before any module starts. Use 
 | `Down` | First accepted position. Highlight the target |
 | `Tap` | Released after 12–2000 ms, with movement no greater than 18 pixels on either axis |
 | `SwipeLeft`, `SwipeRight` | Horizontal displacement at least 54 pixels and at least twice the vertical displacement, within 1000 ms |
+| `SwipeDown`, `SwipeUp` | Vertical displacement at least 48 pixels and at least twice the horizontal displacement, within 1000 ms. All swipe events carry the initial coordinates. A downward swipe starting at `y < 28` opens Notifications in the supplied touch desktops. |
 | `Cancel` | Other release, including a drag or long hold. Clear feedback without activating the target |
 | `Home` | BOOT falling edge or Stick A hold |
 | `Select`, `Next`, `Previous` | Stick A click, B click, B hold, respectively |
