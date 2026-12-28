@@ -71,6 +71,8 @@ The portable test extracts `dist/CYD-Studio-win64.zip` in a temporary directory,
 
 The last command checks both ZIPs for damaged entries, compares their sources and firmware against the working tree and writes `dist/ARCHIVES-SHA256.txt`. Run it after packaging both archives from the same revision. The firmware build uses [sdk_paths.py](../tools/sdk_paths.py) to keep the developer's home directory out of Arduino HAL diagnostic strings.
 
+Build [SYA!](SYA.md#build-the-windows-client) and [BinInstaller](BININSTALLER.md#build-and-distribution) before preparing the complete site. The BinInstaller tests use synthetic images and simulated serial operations to check cache repair, offline reuse, optional downloads, cancellation, target checks, backup failure and write verification. Test on a spare physical board before claiming hardware support.
+
 ## Build the documentation
 
 ```sh
@@ -79,9 +81,9 @@ python tools/site.py
 python -m http.server 8000 --bind 127.0.0.1 --directory .pio/site
 ```
 
-Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies screenshots, builds the search index and generates Web Serial manifests for available Installer images. `python tools/site.py --require-firmware --require-sya` requires all seven boards and the Windows setup executable. On pushes to `main` the Pages workflow builds and checks those targets before deploying `.pio/site`. The firmware workflow covers the 13 standalone builds and host tests.
+Open `http://127.0.0.1:8000/`. The generator converts the repository Markdown to static HTML, checks local links and anchors, copies screenshots, builds the search index and generates Web Serial manifests for available Installer images. `python tools/site.py --require-firmware --require-sya --require-bininstaller` requires all 20 image pairs and the three Windows downloads. On pushes to `main` the Pages workflow calls the firmware matrix and host tests, builds the Windows tools, generates the versioned download catalog and deploys `.pio/site`. It does not create a GitHub release.
 
-After deployment, run `python tools/site.py --verify-published` from the same revision with a local site build. It downloads all three catalogs, compares every package with the local bytes and its catalog digest, and checks all seven manifests, image headers and SHA-256 values shown by the web installer. CI and local firmware builds can have different timestamps.
+After deployment, run `python tools/site.py --verify-published --require-bininstaller` from the same revision with a local site build. It verifies BinInstaller, all 42 catalog downloads, the three package catalogs, every package and all seven web installer manifests, image headers and SHA-256 values. CI and local firmware builds can have different timestamps.
 
 Edit the guides in Markdown. The home page uses `docs/site/hero.html` and the 22-column block art in `docs/site/wordmark.txt`. The generator renders the characters on a fixed grid so the strokes join even when a browser lacks a suitable font. The site respects the system's reduced motion preference.
 

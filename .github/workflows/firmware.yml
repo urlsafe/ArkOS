@@ -1,6 +1,6 @@
 name: ArkOS firmware
 
-on: [push, pull_request, workflow_dispatch]
+on: [workflow_call, workflow_dispatch]
 
 permissions:
   contents: read
@@ -17,8 +17,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        env: [cyd_ili9341, cyd_st7789, e32r28t_ili9341, e32r28t_st7789, minimal,
+        env: [arkos, arkos_st7789, arkos_e32r28t_ili9341, arkos_e32r28t_st7789,
+              arkos_s3_16mb, arkos_stickc_plus2, arkos_sticks3,
+              cyd_ili9341, cyd_st7789, e32r28t_ili9341, e32r28t_st7789, minimal,
               ma, ma_st7789, ma_e32r28t_ili9341, ma_e32r28t_st7789,
               s3_16mb, ma_s3_16mb, stickc_plus2, sticks3]
     steps:

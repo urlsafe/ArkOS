@@ -10,7 +10,7 @@ ArkOS is modular firmware for CYD, ESP32-S3 and M5Stick. Flash Installer once, c
 
 ## Start with ArkOS-Installer
 
-1. Back up your board. Use [Web Serial](https://urlsafe.github.io/ArkOS/install.html) in desktop Chrome or Edge, or flash the matching full Installer image at `0x0`.
+1. On Windows x64, [download BinInstaller.exe](https://urlsafe.github.io/ArkOS/BinInstaller.exe), [check its SHA-256](https://urlsafe.github.io/ArkOS/BinInstaller-SHA256.txt) and follow the [USB guide](docs/BININSTALLER.md). You can also back up your board and use [Web Serial](https://urlsafe.github.io/ArkOS/install.html) in desktop Chrome or Edge, or flash the matching full Installer image at `0x0`.
 2. Wait for **Check** and the **ArkOS** logo. On first boot, RunRun shows **hi** for three seconds and prepares the Aurora environment. Choose **Aurora** to download over Wi-Fi, **MinimalAurora** for offline setup, or **Desktop shop** to browse the catalog. On Stick use B to move and A to select.
 3. The saved desktop starts automatically after a short menu on subsequent boots. Open **Settings → Desktops** or hold A on Stick Home to switch. You can also [send a local file over USB](https://urlsafe.github.io/ArkOS/shop.html#transfer).
 
@@ -40,6 +40,8 @@ Each `.adesk` contains readable Lua source. It draws the interface, handles inpu
 
 ## Try it on Windows
 
+**[BinInstaller](docs/BININSTALLER.md)** automatically downloads and verifies every firmware image. Choose the board, display, firmware and COM port to back up and flash a device. Download CYD Studio and SYA! from the same window without connecting a board.
+
 **[SYA! · SetYourArk!](docs/SYA.md)** is the experimental USB manager for physical devices. Inspect the system, install local apps, redirect module shortcuts and run ArkOS without a desktop. The guide covers [RunRun and ZsaSH](docs/SYA.md#startup-and-recovery), including the limits of firmware rollback. [Download the Windows x64 installer](https://urlsafe.github.io/ArkOS/SYA-Setup-win64.exe).
 
 Extract the matching `CYD-Studio-win64.zip` in full and run `CYD-Studio.exe`. The default CYD profile boots Aurora. Press **Открыть .bin** (Open) and choose `firmware/ArkOS-Installer-ili9341.bin` to try the offline menu and MinimalAurora. In the development build, the **MA · UI** profiles provide a simulated ArkStore with a local copy of Calculator.
@@ -48,7 +50,7 @@ Four classic ESP32 profiles execute `.bin` images in QEMU. The three profiles ma
 
 ## Choose a firmware image
 
-The firmware ZIP contains sources, 20 full images and 20 application binaries in `ArkOS/dist/`. The first seven targets support `.adesk` desktops and `.apa` apps. Standalone Aurora and MA support `.apa` apps with a fixed native desktop. Minimal is a small C++ example without a package host. The [hardware guide](docs/HARDWARE.md) covers wiring, calibration, backup and flashing.
+BinInstaller caches 20 full images and 20 application binaries under **Мои файлы** (My files). The first seven targets support `.adesk` desktops and `.apa` apps. Standalone Aurora and MA support `.apa` apps with a fixed native desktop. Minimal is a small C++ example without a package host. The [hardware guide](docs/HARDWARE.md) covers wiring, calibration, backup and flashing.
 
 | Board and LCD | PlatformIO environment | Full image at 0x0 |
 |---|---|---|

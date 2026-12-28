@@ -1,4 +1,4 @@
-name: Documentation
+name: ArkOS builds and documentation
 on:
   push:
     branches: [main]
@@ -7,6 +7,8 @@ on:
 permissions:
   contents: read
 jobs:
+  firmware:
+    uses: ./.github/workflows/firmware.yml
   sya:
     runs-on: windows-latest
     steps:
@@ -14,38 +16,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r sya/requirements.txt
+      - run: python -m pip install -r bininstaller/requirements.txt
       - run: python sya/test_transport.py
       - run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           python sya/build.py
       - run: python sya/test_setup.py
+      - run: python bininstaller/test_installer.py -v
+      - run: python bininstaller/build.py
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-sya
+          name: SYA
           path: dist/SYA-Setup-win64.exe
           if-no-files-found: error
-  installer:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        env: [arkos, arkos_st7789, arkos_e32r28t_ili9341, arkos_e32r28t_st7789, arkos_s3_16mb, arkos_stickc_plus2, arkos_sticks3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install platformio==6.2.0
-      - run: python tools/images.py ${{ matrix.env }}
-      - run: python tools/release.py ${{ matrix.env }}
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ matrix.env }}
-          path: dist/ArkOS-Installer-*.bin
+          name: BinInstaller
+          path: dist/BinInstaller.exe
+          if-no-files-found: error
+  studio:
+    needs: firmware
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ArkOS-*
+          path: dist
+          merge-multiple: true
+      - run: uv run --no-project --managed-python --python 3.12.16 python -X utf8 emulator/build.py --fetch --portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYD-Studio
+          path: dist/CYD-Studio-win64.zip
           if-no-files-found: error
   build:
-    needs: [installer, sya]
+    needs: [studio, sya]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,10 +62,9 @@ jobs:
       - run: python -m pip install -r docs/site/requirements.txt
       - uses: actions/download-artifact@v4
         with:
-          pattern: installer-*
           path: dist
           merge-multiple: true
-      - run: python tools/site.py --require-firmware --require-sya
+      - run: python tools/site.py --require-firmware --require-sya --require-bininstaller
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

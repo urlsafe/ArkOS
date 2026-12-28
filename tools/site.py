@@ -14,12 +14,16 @@ from pygments.formatters import HtmlFormatter
 import desks
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'bininstaller'))
+import catalog
+from catalog import BOARDS, VERSION
+
 ASSETS = ROOT/'docs/site'
 OUT = ROOT/'.pio/site'
 REPO = 'https://github.com/urlsafe/ArkOS'
-VERSION = json.loads((ROOT/'lib/ArkOS/library.json').read_text(encoding='utf8'))['version']
 PAGES = {
     'README.md': ('overview.html', 'Getting started'),
+    'docs/BININSTALLER.md': ('bininstaller.html', 'BinInstaller'),
     'docs/INSTALLER.md': ('packages.html', 'Installer & .adesk'),
     'docs/APPS.md': ('apps.html', 'ArkStore & .apa'),
     'docs/SYA.md': ('sya.html', 'SYA! & recovery'),
@@ -31,15 +35,21 @@ PAGES = {
     'docs/TESTING.md': ('testing.html', 'Testing & release'),
 }
 
-BOARDS = {
-    'ili9341': ('CYD · ILI9341', 'ESP32', 4),
-    'st7789': ('CYD · ST7789', 'ESP32', 4),
-    'e32r28t-ili9341': ('E32R28T · ILI9341', 'ESP32', 4),
-    'e32r28t-st7789': ('E32R28T · ST7789', 'ESP32', 4),
-    's3-16mb-ili9341': ('ESP32-S3 · external SPI ILI9341', 'ESP32-S3', 16),
-    'stickc-plus2': ('M5StickC Plus2 · K016-P2', 'ESP32', 8),
-    'sticks3': ('M5StickS3 · K150', 'ESP32-S3', 8),
-}
+
+def bininstaller():
+    dist = ROOT/'dist'
+    exe = dist/'BinInstaller.exe'
+    data = exe.read_bytes()
+    if data[:2] != b'MZ' or len(data) < 1000000:
+        raise ValueError('Invalid BinInstaller.exe')
+    (OUT/exe.name).write_bytes(data)
+    (OUT/'BinInstaller-SHA256.txt').write_text(hashlib.sha256(data).hexdigest()+'  '+exe.name+'\n', encoding='ascii')
+    folder = OUT/catalog.DIRECTORY
+    folder.mkdir(parents=True)
+    for name in catalog.IMAGES + catalog.TOOLS:
+        shutil.copyfile(dist/name, folder/name)
+    (folder/'catalog.json').write_bytes(catalog.create(folder))
+    print(f'BinInstaller: {len(catalog.IMAGES)} images and {len(catalog.TOOLS)} optional Windows downloads.')
 
 
 def validate_image(data, name, chip, mb):
@@ -56,6 +66,8 @@ def validate_image(data, name, chip, mb):
 
 
 def distribution():
+    if '--require-bininstaller' in sys.argv:
+        bininstaller()
     exe=ROOT/'dist/SYA-Setup-win64.exe'
     if exe.is_file() or '--require-sya' in sys.argv:
         data=exe.read_bytes()
@@ -209,6 +221,17 @@ def verify_published(base='https://urlsafe.github.io/ArkOS/'):
     if setup[:2]!=b'MZ' or hashlib.sha256(setup).hexdigest()!=get('SYA-SHA256.txt',256).decode().split()[0]:
         raise ValueError('Invalid published SYA! installer')
     print('SYA! installer SHA-256 verified')
+
+    if '--require-bininstaller' in sys.argv:
+        exe = get('BinInstaller.exe', 64<<20)
+        if exe[:2] != b'MZ' or hashlib.sha256(exe).hexdigest() != get('BinInstaller-SHA256.txt', 256).decode().split()[0]:
+            raise ValueError('Invalid published BinInstaller')
+        files = catalog.parse(get(catalog.DIRECTORY+'catalog.json', 32768))
+        for name, item in files.items():
+            data = get(catalog.DIRECTORY+name+'?sha256='+item['sha256'], item['bytes'])
+            if not catalog.matches(data, item):
+                raise ValueError(f'BinInstaller checksum mismatch: {name}')
+        print(f'BinInstaller and {len(files)} downloads verified')
 
     # CI rebuilds each image. Its build time may differ from the local one.
     html = get('install.html', 128*1024).decode('utf8')
