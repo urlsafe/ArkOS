@@ -1,5 +1,7 @@
 """Run the MA sources with desktop drivers. This mode never opens a firmware file. GPL-2.0-or-later."""
 import ctypes as C
+import hashlib
+import json
 from pathlib import Path
 import time
 
@@ -12,6 +14,14 @@ def run(conn, board):
         w,h = (240,135) if board.startswith('stick') else (320,240)
         dll = C.CDLL(str(Path(__file__).resolve().parent/'core'/(board+'.dll')))
         dll.preview_begin.restype = None
+        dll.preview_catalog.argtypes = [C.c_char_p]*3
+        dll.preview_catalog.restype = None
+        root = Path(__file__).resolve().parent.parent
+        if (root/'source/apps').is_dir(): root = root/'source'
+        body = (root/'apps/calculator.apa').read_bytes()
+        digest = hashlib.sha256(body).hexdigest()
+        index = [{'id':'calculator','name':'Calculator','author':'ArkOS','bytes':len(body),'sha256':digest}]
+        dll.preview_catalog(json.dumps(index).encode('ascii'),body,digest.encode('ascii'))
         dll.preview_input.argtypes = [C.c_int,C.c_int,C.c_int,C.c_uint32]
         dll.preview_frame.argtypes = [C.POINTER(C.c_char),C.c_int]
         buf = C.create_string_buffer(3*w*h)
@@ -37,15 +47,18 @@ def run(conn, board):
                 phase,point,*_ = args
                 if phase=='down':
                     down = point
+                    started = now
                     dragged = False
                     event(5,*point)
                 elif down:
                     dx,dy = point[0]-down[0],point[1]-down[1]
                     dragged |= max(abs(dx),abs(dy))>18
                     if phase=='up':
-                        code = 7 if dragged else 6
-                        if abs(dx)>=54 and abs(dx)>=abs(dy)*2: code = 8 if dx<0 else 9
-                        event(code,*point)
+                        code = 7 if dragged or now-started>2000 else 6
+                        if now-started<=1000:
+                            if abs(dx)>=54 and abs(dx)>=abs(dy)*2: code = 8 if dx<0 else 9
+                            elif abs(dy)>=48 and abs(dy)>=abs(dx)*2: code = 10 if dy>0 else 11
+                        event(code,*(down if code>=8 else point))
                         down = None
     except (EOFError,BrokenPipeError): pass
     except Exception as exc:

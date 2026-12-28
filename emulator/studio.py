@@ -14,10 +14,25 @@ from cydemu.boards import get_board
 from cydemu.png import encode_png
 
 
-BG, PANEL, CARD = '#101318', '#181d24', '#242b35'
-LINE, TEXT, DIM = '#303945', '#eff4fa', '#a1afbf'
-MINT, INK, GOLD = '#69e5bf', '#102723', '#f8c64c'
+BG, PANEL, CARD = '#000000', '#0c0c0c', '#1b1b1b'
+LINE, TEXT, DIM = '#303030', '#f5f5f5', '#aaaaaa'
+MINT, INK, GOLD = '#ffffff', '#000000', '#d4d4d4'
 FONT, MONO = 'Segoe UI', 'Consolas'
+SOURCE = device.BASE/'source' if device.PORTABLE else device.HERE.parent
+
+
+def wordmark(parent):
+    # Use the website's block lettering, including its half cells, at integer scale.
+    rows = (SOURCE/'docs/site/wordmark.txt').read_text('utf8').splitlines()
+    cells = {'█': (0,0,4,8), '▄': (0,4,4,8), '▌': (0,0,2,8), '▐': (2,0,4,8)}
+    canvas = tk.Canvas(parent, bg=BG, width=4*max(map(len,rows)), height=36, highlightthickness=0)
+    for j, row in enumerate(rows):
+        for i, c in enumerate(row):
+            if c in cells:
+                x,y = 4*i, 8*j-4
+                l,t,r,b = cells[c]
+                canvas.create_rectangle(x+l,y+t,x+r,y+b,outline='',fill=TEXT)
+    return canvas
 
 
 def label(parent, text, size=14, fg=TEXT, face=FONT, weight='normal', **kw):
@@ -27,9 +42,9 @@ def label(parent, text, size=14, fg=TEXT, face=FONT, weight='normal', **kw):
 
 def button(parent, text, action, accent=False):
     bg, fg = (MINT, INK) if accent else (CARD, TEXT)
-    b = tk.Button(parent, text=text, command=action, bg=bg, fg=fg, activebackground='#b5ffeb' if accent else LINE,
+    b = tk.Button(parent, text=text, command=action, bg=bg, fg=fg, activebackground='#d4d4d4' if accent else LINE,
                   activeforeground=fg, relief='flat', bd=0, highlightthickness=0, cursor='hand2',
-                  font=(FONT, -14, 'bold'), padx=14, pady=7)
+                  font=('Segoe UI Semibold', -14), padx=13, pady=7)
     b.bind('<Enter>', lambda _: b.configure(bg=b['activebackground']))
     b.bind('<Leave>', lambda _: b.configure(bg=bg))
     return b
@@ -62,9 +77,11 @@ class Studio:
         self.rect = None
         self.position = ''
         self.decoder = codecs.getincrementaldecoder('utf-8')('replace')
-        root.title('CYD Studio   •   ESP32')
+        root.title('ArkOS   /   CYD Studio')
+        self.font_path = str(SOURCE/'tools/fonts/Poppins-SemiBold.ttf')
+        self.font_loaded = ctypes.windll.gdi32.AddFontResourceExW(self.font_path, 0x10, None)
         root.configure(bg=BG)
-        root.geometry(f'{min(1130,root.winfo_screenwidth()-30)}x{min(720,root.winfo_screenheight()-86)}')
+        root.geometry(f'{min(1180,root.winfo_screenwidth()-30)}x{min(752,root.winfo_screenheight()-86)}')
         root.minsize(870, 595 if self.compact else 685)
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.toolbar()
@@ -91,26 +108,25 @@ class Studio:
         if self.stick: self.send('button',code)
 
     def toolbar(self):
-        top = tk.Frame(self.root, bg=PANEL, height=58 if self.compact else 74)
+        top = tk.Frame(self.root, bg=BG, height=58 if self.compact else 76)
         top.pack(fill='x')
         top.pack_propagate(False)
-        logo = tk.Canvas(top, bg=PANEL, width=40, height=40, highlightthickness=0)
-        logo.pack(side='left', padx=(22, 10))
-        for i in range(11, 31, 6):
-            logo.create_line(i, 2, i, 38, fill=MINT, width=2)
-            logo.create_line(2, i, 38, i, fill=MINT, width=2)
-        logo.create_rectangle(6, 6, 34, 34, outline=MINT, fill=PANEL, width=2)
-        logo.create_rectangle(13, 13, 27, 27, outline='', fill=MINT)
-        label(top, 'CYD Studio', 23, weight='bold').pack(side='left')
-        tk.Frame(top, bg=LINE, width=1).pack(side='left', fill='y', padx=22, pady=18)
-        info = tk.Frame(top, bg=PANEL)
+        wordmark(top).pack(side='left', padx=(20, 13))
+        label(top, '/', 22, '#595959', MONO).pack(side='left',padx=(0,12))
+        label(top, 'CYD Studio', 21, face='Poppins SemiBold' if self.font_loaded else 'Segoe UI Semibold').pack(side='left')
+        tk.Frame(top, bg=LINE, width=1).pack(side='left', fill='y', padx=18, pady=17)
+        info = tk.Frame(top, bg=BG)
         self.file = label(info, '', 14, TEXT, MONO, anchor='w')
         self.file.pack(anchor='w')
-        self.power = label(info, '', 13, MINT, anchor='w')
+        self.power = label(info, '', 13, DIM, anchor='w')
         self.power.pack(anchor='w')
         button(top, 'Открыть .bin', self.open_image, True).pack(side='right', padx=(12, 20))
         sty = ttk.Style()
         sty.theme_use('clam')
+        self.root.option_add('*TCombobox*Listbox.background', CARD)
+        self.root.option_add('*TCombobox*Listbox.foreground', TEXT)
+        self.root.option_add('*TCombobox*Listbox.selectBackground', TEXT)
+        self.root.option_add('*TCombobox*Listbox.selectForeground', BG)
         sty.configure('TCombobox', fieldbackground=CARD, foreground=TEXT, background=CARD,
                       arrowcolor=MINT, padding=7, bordercolor=LINE, lightcolor=CARD, darkcolor=CARD)
         sty.map('TCombobox', fieldbackground=[('readonly', CARD)], foreground=[('readonly', TEXT)],
@@ -127,6 +143,7 @@ class Studio:
         side = tk.Frame(self.root, bg=PANEL, width=334)
         side.pack(side='right', fill='y')
         side.pack_propagate(False)
+        tk.Frame(self.root, bg=LINE, width=1).pack(side='right',fill='y')
         tabs = self.tab_row = row(side, (3 if self.compact else 12, 2))
         self.pages, self.tabs = {}, {}
         for name in ('Сигналы', 'Сенсор', 'UART'):
@@ -151,10 +168,11 @@ class Studio:
             button(self.pad,caption,lambda n=i: self.stick_button(n),i==1).pack(fill='x',pady=3)
         self.sim_state = label(self.sim_page,'',14,MINT,MONO,justify='left')
         self.sim_state.pack(anchor='w',pady=(15,8))
-        label(self.sim_page,'Код рабочего стола собран для ПК. Файлы .bin не исполняются. Радио, погода и звук имитируются. Используйте тестовые данные Wi-Fi.',
+        label(self.sim_page,'Здесь работает версия MA для ПК. Радио, погода и звук имитируются. Введите вымышленную сеть в Settings → Wi-Fi, чтобы попробовать Calculator в локальном ArkStore.',
               14,DIM,wraplength=287,justify='left').pack(anchor='w',pady=6)
         tool = tk.Frame(self.root, bg=BG)
-        tool.pack(side='bottom', fill='x', pady=(0, 18), padx=20)
+        tool.pack(side='bottom', fill='x', pady=10 if self.compact else 15, padx=20)
+        tk.Frame(self.root,bg=LINE,height=1).pack(side='bottom',fill='x')
         self.zoom_btn = button(tool, f'LCD   {self.zoom}×', self.toggle_zoom)
         self.zoom_btn.pack(side='left')
         button(tool, 'Снимок PNG', self.save).pack(side='left', padx=8)
@@ -218,7 +236,7 @@ class Studio:
         self.adc_label = label(page, '', 13, DIM)
         self.adc_label.pack(anchor='w')
         label(page, 'ТЕСТ КЛАВИАТУРЫ ARKOS', 13, MINT, MONO, 'bold').pack(anchor='w', pady=(6 if self.compact else 18, 4))
-        label(page, 'Откройте Wi-Fi → Connect. Серия из 8 касаний: 42 мс нажатие, 20 мс пауза.',
+        label(page, 'Settings → Wi-Fi → Connect. Серия из 8 касаний: 42 мс нажатие, 20 мс пауза.',
               13, DIM, wraplength=285, justify='left').pack(anchor='w', pady=(0, 9))
         button(page, 'Набрать qwertyui', self.series).pack(fill='x')
 
@@ -233,7 +251,7 @@ class Studio:
         self.tx = entry(f, 12)
         self.tx.pack(fill='x', expand=True)
         self.tx.bind('<Return>', lambda e: self.transmit())
-        self.terminal = tk.Text(page, bg=BG, fg='#cdf4f0', state='disabled', wrap='char',
+        self.terminal = tk.Text(page, bg=BG, fg=TEXT, state='disabled', wrap='char',
                                 font=(MONO,-13), padx=8, pady=8, bd=0, height=5, width=10)
         self.terminal.pack(fill='both', expand=True)
 
@@ -281,11 +299,11 @@ class Studio:
         W,H = c.winfo_width(), c.winfo_height()
         if W < 100 or H < 100:
             return
-        for x in range(W//2 % 22, W, 22):
-            for y in range(H//2 % 22, H, 22):
-                c.create_line(x,y,x+1,y,fill='#303742')
+        for x in range(W//2 % 32, W, 32):
+            for y in range(H//2 % 32, H, 32):
+                c.create_line(x,y,x+1,y,fill='#232323')
         w,h = self.frame[:2] if self.frame else ((240,135) if self.stick else (320,240))
-        scale = max(1, min(self.zoom, (W-116)//w, (H-76)//h))
+        scale = max(1, min(self.zoom, (W-116)//w, (H-72)//h))
         self.zoom_btn.config(text=f'LCD   {scale}×')
         x,y = (W-w*scale)//2+12,(H-h*scale)//2
         self.rect = x,y,w,h,scale
@@ -294,10 +312,9 @@ class Studio:
         def box(a,b,d,e,color,edge=''):
             return c.create_rectangle(a,b,d,e,fill=color,outline=edge)
         if self.simulated:
-            edge = '#ff8037' if self.board=='stickc-plus2' else '#586980'
-            box(l+5,t+8,r+5,b+8,'#07090c')
-            box(l,t,r,b,edge,'#9fb2cb')
-            box(l+4,t+4,r-4,b-4,'#171c25')
+            edge = '#737373'
+            box(l,t,r,b,CARD,edge)
+            box(l+4,t+4,r-4,b-4,PANEL,LINE)
             c.create_text((l+r)//2,t+15,text=preview.PROFILES[self.board],fill=TEXT,font=(MONO,-13,'bold'))
             c.create_text((l+r)//2,b-15,text='ArkOS MA    /    UI PREVIEW',fill=MINT,font=(MONO,-12))
             if self.stick:
@@ -308,31 +325,30 @@ class Studio:
             self.lcd = c.create_image(x,y,anchor='nw')
             self.show_frame()
             return
-        box(l+3,t+6,r+3,b+7,'#08090c')
-        box(l,t,r,b,'#dea626','#f6cc5b')
-        box(l+3,t+3,r-3,b-3,'#edba39','#f9d973')
+        box(l,t,r,b,CARD,'#666666')
+        box(l+3,t+3,r-3,b-3,'#141414',LINE)
         for xx in (l+13, r-13):
             for yy in (t+13, b-13):
-                for rad, color in [(9,'#d29523'),(8,'#fff0bc'),(6,'#614b23'),(5,BG)]:
+                for rad, color in [(9,LINE),(8,'#929292'),(6,'#454545'),(5,BG)]:
                     c.create_oval(xx-rad,yy-rad,xx+rad,yy+rad,fill=color,outline='')
         for dy in (-82, 82):
             for dx in (6, 20):
-                box(l+dx,mid+dy-11,l+dx+5,mid+dy+11,'#b39648','#ffdd83')
-            box(l+4,mid+dy-9,l+27,mid+dy+9,'#3a3d40','#c8c8b9')
-            box(l+8,mid+dy-7,l+23,mid+dy+7,'#bcbcb0')
-            c.create_oval(l+10,mid+dy-5,l+20,mid+dy+5,fill='#23242a',outline='#08090a')
-            c.create_text(l+16,mid+dy+19,text='EN' if dy<0 else 'BOOT',font=(MONO,-10,'bold'),fill='#634709')
-        box(l-9,mid-22,l+25,mid+22,'#b9bdc4','#777b7e')
-        box(l-9,mid-19,l+25,mid-15,'#edf0f5')
-        box(l-9,mid+15,l+25,mid+20,'#888e9a')
+                box(l+dx,mid+dy-11,l+dx+5,mid+dy+11,'#555555',DIM)
+            box(l+4,mid+dy-9,l+27,mid+dy+9,LINE,'#888888')
+            box(l+8,mid+dy-7,l+23,mid+dy+7,'#bbbbbb')
+            c.create_oval(l+10,mid+dy-5,l+20,mid+dy+5,fill=CARD,outline=BG)
+            c.create_text(l+16,mid+dy+19,text='EN' if dy<0 else 'BOOT',font=(MONO,-10,'bold'),fill=DIM)
+        box(l-9,mid-22,l+25,mid+22,'#bcbcbc','#777777')
+        box(l-9,mid-19,l+25,mid-15,TEXT)
+        box(l-9,mid+15,l+25,mid+20,'#888888')
         for yy in (mid-10,mid+4):
-            box(l+5,yy,l+11,yy+6,'#393e46')
-        box(l+10,t+38,l+21,t+50,'#fff1ca','#c29232')
-        self.led = box(l+12,t+40,l+19,t+48,'#252729')
-        c.create_text((l+r)//2,t+11,text=self.board.upper(),fill='#735208',font=(MONO,-11,'bold'))
-        c.create_text((l+r)//2,b-11,text='ESP32-WROOM-32   /   2.8″ TFT   /   XPT2046',fill='#735208',font=(MONO,-11))
-        box(x-15,y-13,x+w*scale+13,y+h*scale+13,'#1d1e21','#68615a')
-        box(x-5,y-5,x+w*scale+4,y+h*scale+4,'#000000','#303238')
+            box(l+5,yy,l+11,yy+6,LINE)
+        box(l+10,t+38,l+21,t+50,DIM,LINE)
+        self.led = box(l+12,t+40,l+19,t+48,CARD)
+        c.create_text((l+r)//2,t+11,text=self.board.upper(),fill=TEXT,font=(MONO,-11,'bold'))
+        c.create_text((l+r)//2,b-11,text='ESP32-WROOM-32   /   2.8″ TFT   /   XPT2046',fill=DIM,font=(MONO,-11))
+        box(x-15,y-13,x+w*scale+13,y+h*scale+13,PANEL,LINE)
+        box(x-5,y-5,x+w*scale+4,y+h*scale+4,BG,LINE)
         self.lcd = c.create_image(x,y,anchor='nw')
         self.show_frame()
 
@@ -369,7 +385,7 @@ class Studio:
         self.zoom = 3 - self.rect[-1]
         if self.zoom == 2 and self.frame:
             w,h = self.frame[:2]
-            W,H = 2*w+450,2*h+215
+            W,H = 2*w+451,2*h+224
             if W <= self.root.winfo_screenwidth() and H < self.root.winfo_screenheight()-42:
                 self.root.geometry(f'{max(W,self.root.winfo_width())}x{max(H,self.root.winfo_height())}')
             elif self.rect[-1] == 1:
@@ -521,7 +537,7 @@ class Studio:
             self.sim_page.pack(fill='both',expand=True,padx=19)
             self.sim_name.config(text=preview.PROFILES[self.board])
             self.help.config(text='Клавиши A и B или кнопки на плате. Shift или ПКМ — удержание.' if self.stick else
-                             'Нажимайте на экран и перелистывайте страницы мышью. Кнопка «Домой» возвращает на первую страницу.')
+                             'Управляйте касаниями мышью. Потяните от верхнего края вниз, чтобы открыть уведомления. Смахните вверх, чтобы закрыть их.')
             self.sim_state.config(text='')
             self.display.config(cursor='')
             self.pad.pack_forget()
@@ -570,6 +586,8 @@ class Studio:
         self.closed = True
         self.stop()
         self.root.destroy()
+        if self.font_loaded:
+            ctypes.windll.gdi32.RemoveFontResourceExW(self.font_path, 0x10, None)
 
     def send(self, *msg):
         if self.ready:

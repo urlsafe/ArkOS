@@ -1,12 +1,12 @@
 # CYD Studio for Windows x64
 
-CYD Studio provides four ESP32 firmware emulators and three interactive MA previews. Use the selector in the top right to change boards. The desktop application has Russian controls; the table below gives the English equivalents.
+CYD Studio provides four ESP32 firmware emulators and three interactive MA previews. The development build shares the documentation site's black theme, block lettering and Poppins typeface. Use the selector in the top right to change boards. The desktop application has Russian controls; the table below gives the English equivalents.
 
 ![CYD Studio running Aurora from an ESP32 image](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/studio.png)
 
 ## Run the portable app
 
-1. Download [CYD-Studio-win64.zip](https://github.com/urlsafe/ArkOS/releases/download/0.4.0/CYD-Studio-win64.zip). Extract the entire directory including `_internal`, `firmware` and `source`. No Python installation or USB driver is needed.
+1. Extract the entire `CYD-Studio-win64.zip` including `_internal`, `firmware` and `source`. No Python installation or USB driver is needed. [Published builds](https://github.com/urlsafe/ArkOS/releases) through 0.4.0 predate ArkStore. To try the development version use a matching local ZIP or build from source below.
 2. Run `CYD-Studio.exe`. By default QEMU boots Aurora on an ESP32-2432S028R with ILI9341. The UART tab shows boot progress. Wait for the **Check** and **ArkOS** banners. A slow PC may take considerably longer than the device clock indicates. Press F2 three times on Check to skip diagnostics or twice on ArkOS to enter SafeMod. Allow 140 virtual ms plus a short release between presses. F5 resets the board.
 3. Choose **Открыть .bin** or drop a `.bin` onto the EXE in Explorer. Try `firmware/ArkOS-Installer-ili9341.bin` and choose **MinimalAurora** offline. The package contains Installer, standalone Aurora and MA for four classic profiles plus Minimal for the original ILI9341 CYD. Online installation requires a working network and NTP; test it on hardware.
 
@@ -44,9 +44,27 @@ The three **MA · UI** profiles run native Windows builds of the ArkOS kernel, M
 
 On Stick, use B to move to a row, A to enter it, B to move to a column and A to commit. Holding A cancels a column selection. In the password editor it returns to the SSID when no column is active.
 
+| StickS3 row selection | ESP32-S3 touch input |
+|:---:|:---:|
+| ![Stick keyboard](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/sticks3-keys.png) | ![Touch keyboard](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/s3-16mb-keys.png) |
+
+## Try Calculator offline
+
+Select **ESP32-S3 16 МБ / MA · UI**. Open **Settings → Wi-Fi → Connect**, type a fictitious SSID, choose **Next** and **Join**. Tap the middle of the bottom bar for Home. Select **ArkStore → Calculator**, wait for confirmation, return Home and open the new shortcut. Drag down from the top edge and swipe up again to resume. The preview feeds the local `apps/calculator.apa` file to the firmware launcher through simulated HTTP responses. Its in-memory settings and apps disappear when you switch boards or restart the worker.
+
+![Calculator in the ESP32-S3 UI preview](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/s3-16mb-calculator.png)
+
+On Stick, use B to reach **ArkStore**, A to install and a long A press to return Home. Use B to select Calculator and A to open it. Within Calculator, B advances one key, Shift+B goes back one key and A enters the highlighted key.
+
+| StickC Plus2 | StickS3 |
+|:---:|:---:|
+| ![Installing from ArkStore](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/stickc-plus2-store.png) | ![Using Calculator](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/sticks3-calculator.png) |
+
 ## Reproduce a keyboard test
 
-Open **Wi-Fi → Connect** in Aurora or MA on a classic CYD. Select **Сенсор** (sensor), set ADC noise to `24`, press **Применить** (Apply), then **Набрать qwertyui**. The model enqueues all eight contacts together: 42 ms down, 20 ms up. The tool sends screen coordinates irrespective of the current app or layout. Check the complete field before continuing.
+Open **Settings → Wi-Fi → Connect** in Aurora or MA on a classic CYD. Select **Сенсор** (sensor), set ADC noise to `24`, press **Применить** (Apply), then **Набрать qwertyui**. The model enqueues all eight contacts together: 42 ms down, 20 ms up. The tool sends screen coordinates irrespective of the current app or layout. Check the complete field before continuing.
+
+![All eight letters in the SSID field](https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/fast.png)
 
 The sensor tab also exposes 12-bit channel endpoints, Z1/Z2 and GPIO34 voltage (photoresistor on CYD, battery divider on E32R28T). **Сохранять длительность клика** preserves mouse intervals on the virtual timeline. With this disabled, very short clicks may fall between polls. Set **По умолчанию** to restore sensor defaults.
 

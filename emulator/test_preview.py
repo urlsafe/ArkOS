@@ -48,24 +48,71 @@ def exercise(gui, out):
         capture(board)
         if gui.stick:
             mid=y+h*s//2
-            press(x-30,mid+32)    # B moves the selection
-            press(x-30,mid-32)    # A opens Settings
+            def a(hold=False): press(x-30,mid-32,3 if hold else 1)
+            def b(hold=False): press(x-30,mid+32,3 if hold else 1)
+            b(); a()  # Settings
             capture(board+'-settings')
-            press(x-30,mid-32)    # Wi-Fi
-            press(x-30,mid-32)    # SSID
+            a(); a()  # Wi-Fi → SSID
             capture(board+'-keys')
-            press(x-30,mid-32,3)  # long A
+            for _ in range(3): a(True)  # SSID → Wi-Fi → Settings → Home
             assert gui.frame[2][240*80*3:]==rgb[240*80*3:]
+            b(); b(); a()  # Alerts
+            capture(board+'-alerts')
+            a(); b(True); a(); a(); a()  # Settings → Wi-Fi → SSID
+            a(); a()  # type '1' in the simulated network name
+            for _ in range(2):
+                b(True); a(); b(True); a()  # Next, then Join
+            wait(lambda: gui.status['flags'] & 1)
+            a(True); a(True); b(True); a()  # Settings → Home → ArkStore
+            def catalog_ready():
+                # First button is selected, and the second is the Home button.
+                pos=3*(240*44+9)
+                return gui.frame[2][pos:pos+3]!=gui.frame[2][0:3]
+            wait(catalog_ready)
+            capture(board+'-store')
+            a(); wait(lambda: gui.status['flags'] & 8)
+            a(True); b(); a()  # installed shortcut, then Calculator
+            capture(board+'-calculator')
+            before=gui.frame
+            b(); b(True)
+            assert gui.frame==before
+            a(True)
         else:
-            press(x+109*s,y+40*s,3)
+            def swipe(start,end):
+                before = gui.frame
+                for action,cy in [('<ButtonPress-1>',start),('<B1-Motion>',end),('<ButtonRelease-1>',end)]:
+                    gui.display.event_generate(action,x=x+155*s,y=y+cy*s)
+                wait(lambda: gui.frame!=before)
+            swipe(10,175)
+            capture(board+'-alerts')
+            swipe(175,10)
+            assert gui.frame[2][:320*40*3]==rgb[:320*40*3]
+            press(x+299*s,y+222*s,3)
+            capture(board+'-settings')
+            press(x+80*s,y+60*s)
             press(x+160*s,y+170*s)
             capture(board+'-keys')
             press(x+16*s,y+88*s)
             press(x+288*s,y+184*s)
             press(x+288*s,y+184*s)
             wait(lambda: gui.status['flags'] & 1)
-            press(x+299*s,y+222*s)
-            capture(board+'-settings')
+            press(x+160*s,y+222*s)
+            press(x+39*s,y+40*s)
+            # Wait for the first catalog button, not the transient network status.
+            def pixel(cx,cy):
+                pos=(320*cy+cx)*3
+                return gui.frame[2][pos:pos+3]
+            wait(lambda: pixel(18,52)!=pixel(2,52))
+            press(x+45*s,y+57*s)
+            wait(lambda: gui.status['flags'] & 8)
+            press(x+296*s,y+20*s)
+            press(x+110*s,y+40*s)
+            for cx,cy in [(120,184),(280,184),(200,184),(280,220)]:
+                press(x+cx*s,y+cy*s)
+            result=gui.frame
+            capture(board+'-calculator')
+            swipe(10,175); swipe(175,10)
+            assert gui.frame==result
         print('PASS:',board,w,h,flush=True)
     assert not list(gui.state.rglob('flash.bin'))
     gui.image=gui.state/'absent.bin'

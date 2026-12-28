@@ -41,15 +41,15 @@ def exercise(root, gui, out):
         left, top, _, _, scale = gui.rect
         gui.display.event_generate(name, x=left + x*scale, y=top + y*scale)
 
-    def tap(x, y, drag=False, short=False):
+    def tap(x, y, drag=None, short=False):
         count = gui.status['touch']['contacts']
         event('<ButtonPress-3>' if short else '<ButtonPress-1>', x, y)
         if short:
             event('<ButtonRelease-3>', x, y)
         elif drag:
             def move():
-                event('<B1-Motion>', x + 80, y)
-                root.after(90, event, '<ButtonRelease-1>', x + 80, y)
+                event('<B1-Motion>', *drag)
+                root.after(90, event, '<ButtonRelease-1>', *drag)
             root.after(48, move)
         else:
             root.after(75, event, '<ButtonRelease-1>', x, y)
@@ -62,11 +62,16 @@ def exercise(root, gui, out):
     assert gui.frame[:2] == (320, 240) and any(gui.frame[2])
     original = gui.native
     capture('studio')
-    tap(90, 135, drag=True)
-    wait(lambda: '[ui] page 2' in log() and stable(), 'swipe right')
-    tap(160, 188)
-    wait(lambda: log().count('[ui] home') == 2 and stable(), 'page indicator')
-    tap(109, 40)
+    home = gui.frame[2]
+    tap(140, 10, drag=(140, 175))
+    wait(lambda: '[ui] Notifications' in log() and stable(), 'notifications')
+    assert gui.frame[2]!=home
+    capture('studio-alerts')
+    tap(140, 175, drag=(140, 20))
+    assert gui.frame[2][:200*3]==home[:200*3]
+    tap(299,222)
+    wait(lambda: '[ui] Settings' in log() and stable(), 'Settings')
+    tap(80,60)
     wait(lambda: '[ui] Wi-Fi' in log() and stable(), 'Wi-Fi')
     tap(160, 170, short=True)
     assert 26 <= gui.status['touch']['hold_ms'] <= 30
@@ -77,7 +82,7 @@ def exercise(root, gui, out):
     header = 320*40*3
     field = gui.frame[2][:header]
     capture('before-drag')
-    tap(16, 88, drag=True)
+    tap(16, 88, drag=(96,88))
     capture('after-drag')
     assert gui.frame[2][:header] == field
     count = gui.status['touch']['contacts']
@@ -95,10 +100,12 @@ def exercise(root, gui, out):
         gui.save()
         assert (gui.state/'shot.png').read_bytes().startswith(b'\x89PNG')
     gui.switch('UART')
+    count = log().count('[ui] home')
     gui.send('boot')
-    wait(lambda: log().count('[ui] home') == 3 and stable(), 'BOOT')
+    wait(lambda: log().count('[ui] home') > count and stable(), 'BOOT')
+    count = log().count('[ui] home')
     gui.reset()
-    wait(lambda: log().count('[ui] home') == 4 and stable(), 'reset')
+    wait(lambda: log().count('[ui] home') > count and stable(), 'reset')
     if gui.rect[-1] == 2:
         gui.toggle_zoom()
     root.update()

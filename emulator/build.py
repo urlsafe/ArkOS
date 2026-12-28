@@ -57,15 +57,21 @@ def previews(output):
     WORK.mkdir(exist_ok=True,parents=True)
     obj=WORK/'json-preview.o'
     subprocess.run(['gcc','-O2','-c',src/'cJSON.c','-o',obj],check=True)
+    lua=root/'lib/ArkLua/src'
+    runtime=[]
+    for source in lua.glob('*.c'):
+        target=WORK/(source.stem+'-preview.o')
+        subprocess.run(['gcc','-O2','-c',source,'-o',target],check=True)
+        runtime.append(target)
     for name, flag in [('stickc-plus2','ARKOS_PLUS2'), ('sticks3','ARKOS_STICKS3'), ('s3-16mb','ARKOS_S3_16MB')]:
         flags=['-D'+flag]
         if name!='stickc-plus2': flags.append('-DCONFIG_IDF_TARGET_ESP32S3')
         if name!='s3-16mb': flags.append('-DARKOS_STICK')
         print('Building preview:',name,flush=True)
         subprocess.run(['g++','-O2','-shared','-static','-std=c++17',*flags,
-                        *['-I'+str(p) for p in [src,root/'tests/host',lib,apps]],
+                        *['-I'+str(p) for p in [src,root/'tests/host',lib,apps,lua]],
                         *src.glob('*.cpp'),*lib.glob('*.cpp'),*apps.glob('*.cpp'),
-                        *(root/'src/desktops/MA').glob('*.cpp'),obj,'-lgdi32','-o',output/(name+'.dll')],check=True)
+                        *(root/'src/desktops/MA').glob('*.cpp'),obj,*runtime,'-lgdi32','-o',output/(name+'.dll')],check=True)
 
 
 def runtime(out):
