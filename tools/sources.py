@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def project_sources():
     for name in ('.gitignore', '.gitattributes', 'platformio.ini', 'README.md', 'LICENSE'):
         yield ROOT / name
-    for folder in ('lib', 'src', 'include', 'tools', 'tests', 'docs', 'desktops', 'apps', '.github'):
+    for folder in ('lib', 'src', 'include', 'tools', 'tests', 'docs', 'desktops', 'apps', 'sya', '.github'):
         for path in (ROOT / folder).rglob('*'):
             if path.is_file() and '__pycache__' not in path.parts:
                 yield path
