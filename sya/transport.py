@@ -31,11 +31,19 @@ def request(port, command, timeout=4):
     raise TimeoutError('ArkOS did not reply. Check USB and close other serial tools.')
 
 
-def discover(port):
-    deadline=time.monotonic()+1.6
-    while time.monotonic()<deadline:
+def discover(port, listening=lambda:True):
+    start=time.monotonic()
+    deadline=start+1.6
+    while listening() and time.monotonic()<deadline:
         line=port.read_until(b'\n',512).rstrip(b'\r\n')
+        # Some USB bridges reset the board on open. Keep the port open through
+        # Check and first setup instead of restarting the board at every scan.
+        if line.startswith((b'[boot] Check',b'[boot] ArkOS',b'[ark] ArkOS ',b'[RunRun] ')):
+            deadline=start+20
+        if line==b'[boot] No Desk selected':
+            deadline=start+45  # BOOT must be pressed before the beacon starts.
         if line==b'SYA:BEACON ArkOS/1':
+            if not listening(): return None
             reply,_=request(port,'hello')
             if reply.startswith('ArkOS/1 '):
                 return reply.split(' ',1)[1]
@@ -144,7 +152,7 @@ class Connection(threading.Thread):
                 connected=False
                 try:
                     port.open()
-                    version=discover(port)
+                    version=discover(port,lambda: not self.stop.is_set() and self.preferred in ('Auto',name))
                     if version and self.preferred in ('Auto',name):
                         connected=True
                         self.serve(port,version)

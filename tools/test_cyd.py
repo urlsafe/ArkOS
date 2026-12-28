@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--installer', action='store_true', help='exercise offline setup and USB package installation')
     parser.add_argument('--calculator', action='store_true', help='seed a virtual NVS app slot and test Calculator offline')
     parser.add_argument('--safe', action='store_true', help='test Check bypass and SafeMod instead of starting the desktop')
+    parser.add_argument('--headless', action='store_true', help='disable the desktop over SYA! and test BOOT and reconnection')
     parser.add_argument("--st7789", action="store_true")
     parser.add_argument("--e32r28t", action="store_true")
     parser.add_argument("--typing", action="store_true", help="compare fast and slow typing via the display")
@@ -26,6 +27,8 @@ def main():
     parser.add_argument("--noise", type=int, default=0, help="XPT noise amplitude, requires the ArkOS emulator")
     parser.add_argument("--out", type=Path, default=Path(".pio/screenshots"))
     args = parser.parse_args()
+    if args.headless and (not args.installer or args.safe or args.calculator or args.smoke):
+        parser.error('--headless requires --installer alone')
     if args.calculator and (args.minimal or args.safe or args.smoke):
         parser.error('--calculator requires a full app-capable desktop scenario')
     if args.typing and (args.minimal or args.smoke):
@@ -106,6 +109,20 @@ def exercise(args, state, restart=False):
     def advance(ms):
         target = device.virtual_ms() + ms
         until(lambda s: s["virtual_ms"] >= target and not device.events_pending(), f"{target} ms")
+
+    def send(text,reply):
+        cmd=(text+'\n').encode('ascii')
+        assert device.uart_write(cmd)==len(cmd)
+        # Compiling a package and committing the NVS blob may take many
+        # host seconds under TCG. Keep both guest and wall-clock bounds.
+        started_ms=device.virtual_ms()
+        def received(status):
+            if reply.encode() in serial: return True
+            if b'SYA:ERR ' in serial or status['virtual_ms']-started_ms>=9000:
+                raise AssertionError((reply,serial[-256:]))
+            return False
+        until(received,reply,180)
+        del serial[:serial.index(reply.encode())+len(reply)]
 
     def shot(name, settle=32):
         until(lambda s: s["display"]["idle_virtual_ms"] >= settle, name)
@@ -215,6 +232,33 @@ def exercise(args, state, restart=False):
             hi=shot('hi')
             expect('[boot] Setting Aurora')
             assert set(hi)=={0,255} and shot('first-setup')!=hi
+        if args.headless:
+            if not restart:
+                expect('[installer] menu')
+                expect('SYA:BEACON ArkOS/1')
+                send('SYA:hello','SYA:OK ArkOS/1')
+                send('SYA:manage','SYA:OK USB management')
+                send('SYA:set desktop off','SYA:OK Saved')
+                return
+            expect('[boot] No Desk selected')
+            shot('no-desk')
+            boot_button()
+            expect('[boot] Searching for SYA!')
+            shot('search')
+            expect('[boot] SYA! not found')
+            shot('missing')
+            expect('SYA:BEACON ArkOS/1')
+            for attempt in range(2):
+                send('SYA:hello','SYA:OK ArkOS/1')
+                shot('connected')
+                advance(3100)
+                assert not any(device.frame()[2]) and device.status()['backlight']['brightness']==0
+                send('SYA:tree','SYA:ITEM /system/mode=headless')
+                expect('SYA:OK tree')
+                if not attempt: expect('[boot] SYA! not found')
+            send('SYA:set desktop on','SYA:OK Saved')
+            print('Passed: No Desk, BOOT search, timeout, black screen and SYA! reconnection')
+            return
         expect('[installer] menu')
         if restart:
             expect('[ui] splash')
@@ -244,19 +288,6 @@ def exercise(args, state, restart=False):
             tap(229,182)
             expect('[installer] menu')
             advance(50)
-        def send(text,reply):
-            cmd=(text+'\n').encode('ascii')
-            assert device.uart_write(cmd)==len(cmd)
-            # Compiling a package and committing the NVS blob may take many
-            # host seconds under TCG. Keep both guest and wall-clock bounds.
-            started_ms=device.virtual_ms()
-            def received(status):
-                if reply.encode() in serial: return True
-                if b'SYA:ERR ' in serial or status['virtual_ms']-started_ms>=9000:
-                    raise AssertionError((reply,serial[-256:]))
-                return False
-            until(received,reply,180)
-            del serial[:serial.index(reply.encode())+len(reply)]
         def install(key, corrupt=False, invalid=None):
             data=invalid or (Path(__file__).resolve().parents[1]/'desktops'/(key+'.adesk')).read_bytes()
             send('ARK:BEGIN','ARK:READY')

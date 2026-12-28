@@ -82,6 +82,19 @@ class TransportTest(unittest.TestCase):
         self.assertFalse(port.commands)
         with self.assertRaises(Rejected): request(port,'tree\nSYA:manage')
 
+    def test_reset_on_open(self):
+        port=Port()
+        port.lines[:1]=[b'[boot] Check\n',b'[ark] ArkOS 0.5.0-dev\n',b'[boot] No Desk selected\n']
+        with patch('transport.time.monotonic',side_effect=[0,1,4,9,30,30,30]):
+            self.assertEqual(discover(port),'0.5.0-dev')
+        self.assertEqual(port.commands,['hello'])
+        port=Port()
+        port.lines[:1]=[b'[boot] Check\n']
+        with patch('transport.time.monotonic',side_effect=[0,1,21]):
+            self.assertIsNone(discover(port))
+        self.assertIsNone(discover(port,lambda:False))
+        self.assertFalse(port.commands)
+
     def test_upload(self):
         root=Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:
