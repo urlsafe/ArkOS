@@ -13,7 +13,7 @@ FAKES = ROOT/'tests/host'
 
 
 def run(*args):
-    subprocess.run(args, cwd=ROOT, check=True, timeout=120)
+    subprocess.run(args, cwd=ROOT, check=True, timeout=360 if args[0]=='g++' else 120)
 
 
 def main():
@@ -28,6 +28,16 @@ def main():
     run('gcc','-c', OUT/'cJSON.c','-o',OUT/'cJSON.o')
     cpp = ['g++','-std=c++17','-I'+str(FAKES),'-I'+str(LIB),'-I'+str(OUT)]
     suffix = '.exe' if os.name=='nt' else ''
+    target=OUT/('storage'+suffix)
+    crypto=['-lmbedcrypto'] if os.environ.get('ARK_TEST_MBEDTLS') else []
+    run(*cpp,'-DARK_STORAGE_TEST',*(['-DARK_GCM_TEST'] if crypto else []),
+        FAKES/'storage.cpp',LIB/'Storage.cpp',*crypto,'-o',target)
+    run(target)
+    if crypto:
+        target=OUT/('networks'+suffix)
+        run(*cpp,'-DARK_STORAGE_TEST','-DARK_GCM_TEST',FAKES/'networks.cpp',LIB/'SavedNetworks.cpp',
+            LIB/'Storage.cpp','-lmbedcrypto','-o',target)
+        run(target)
     target=OUT/('ota'+suffix)
     run(*cpp,'-DARDUINO_ARCH_ESP32','-DARKOS_S3_16MB','-DCONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=1',
         FAKES/'ota.cpp',LIB/'Firmware.cpp','-o',target)
@@ -48,8 +58,10 @@ def main():
     apps=ROOT/'lib/ArkApps/src'
     desks.build(OUT/'shop')
     desks.build(OUT/'arkstore',apps=True)
-    data=(OUT/'shop/minimalaurora.adesk').read_bytes()
-    (OUT/'Recovery.h').write_text('static const char recovery[] = {'+','.join(map(str,data))+',0};\n')
+    with (OUT/'Recovery.h').open('w') as header:
+        for var, name in [('recovery','minimalaurora'), ('easywave','easywave')]:
+            data=(OUT/'shop'/(name+'.adesk')).read_bytes()
+            header.write(f'static const char {var}[] = "' + ''.join(f'\\x{b:02x}' for b in data) + '";\n')
     installer=ROOT/'src/desktops/Installer'
     lua=ROOT/'lib/ArkLua/src'
     runtime=[]
@@ -64,6 +76,7 @@ def main():
         run(*cpp,'-DARKOS_INSTALLER',*ui,FAKES/'installer.cpp',*installer.glob('*.cpp'),*platform,'-o',target)
         run(target)
         run(target,'--system')
+        run(target,'--wave')
         run(target,*sorted((ROOT/'apps').glob('*.apa')))
     target=OUT/('test-apps'+suffix)
     run(*cpp,*ui,FAKES/'apps.cpp',ROOT/'src/desktops/MA/MA.cpp',*objects,'-o',target)

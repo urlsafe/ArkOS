@@ -1,5 +1,9 @@
 # Project structure and implementation
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 The default image links the ArkOS kernel, Installer, the Lua interpreter, shared apps and optional modules. The kernel owns devices and service lifetimes, so leaving a screen can keep a Wi-Fi connection alive. A downloaded [.adesk shell](INSTALLER.md) runs the desktop: it draws every Home pixel and defines navigation, state, timers and input handling. Native C++ modules have full hardware privileges. Only compile code you trust.
 
 ## Source tree
@@ -20,7 +24,7 @@ The default image links the ArkOS kernel, Installer, the Lua interpreter, shared
 | [emulator](../emulator) | Tk window, isolated workers, native CYD model, QEMU bindings and Windows MA builds |
 | [tests/host](../tests/host) | Driver substitutes, assertions and deterministic C++ scenarios |
 | [tools](../tools) | Image merging, verification, source selection, asset generation, tests and website build |
-| [docs](../docs) | English Markdown, screenshots and website assets |
+| [docs](../docs) | English and Russian guides, screenshots and website assets |
 | [.github/workflows](../.github/workflows) | Firmware CI and GitHub Pages deployment |
 
 PlatformIO writes generated objects and downloaded libraries to `.pio/`. The release tools use `dist/`. Neither directory belongs in a source commit. [tools/sources.py](../tools/sources.py) defines the files included in both archives.
@@ -36,7 +40,7 @@ PlatformIO writes generated objects and downloaded libraries to `.pio/`. The rel
 
 ## Application lifecycle
 
-[Launcher.cpp](../lib/ArkApps/src/Launcher.cpp) implements the installed list, ArkStore, updates, removal and app execution. Installer and the launcher take turns using a single [Store](../lib/ArkApps/src/Store.h) buffer. Input cannot leave an active download until the HTTPS task releases it. A successful startup check precedes each NVS write. The active shell lives in `arkdesk/active`, and apps use `arkapps/app0` through `app5` in the same partition. `arkui/look` in default NVS holds the theme, brightness step and widget flag.
+[Launcher.cpp](../lib/ArkApps/src/Launcher.cpp) implements the installed list, ArkStore, updates, removal and app execution. Installer and the launcher take turns using a single [Store](../lib/ArkApps/src/Store.h) buffer. Input cannot leave an active download until the HTTPS task releases it. A successful startup check precedes each record write. The active shell lives in `arkdesk/active`, and apps use `arkapps/app0` through `app5` in the same store. `arkui/look` in the selected store holds the theme, brightness step and widget flag. `Ark::Records` uses microSD on configured boards. Each record starts with a 32-byte HMAC over the path and content. Writes use `.tmp` and `.bak` files. The RAM fallback allows 24 entries and 24 KiB total.
 
 Launching an [app](APPS.md) suspends the desktop interpreter. A separate Lua state receives only app capabilities. Closing the app frees that state, restores the desktop and requests a redraw. Standalone Aurora and MA use the same launcher from C++ and have no suspended Lua desktop. The Minimal example omits the package runtime.
 
@@ -77,7 +81,7 @@ Generated font and wallpaper headers are checked in. Regenerate them with [gen_f
 
 | Service | Background work | Loop-side result |
 |---|---|---|
-| [Installer and ArkStore](../lib/ArkApps/src/Store.cpp) | A 12,288-byte task fetches a bounded catalog or package. An atomic completion flag transfers ownership. | Checks metadata and hash, runs the first Lua frame, then saves the source as one NVS blob. |
+| [Installer and ArkStore](../lib/ArkApps/src/Store.cpp) | A 12,288-byte task fetches a bounded catalog or package. An atomic completion flag transfers ownership. | Checks metadata and hash, runs the first Lua frame, then saves the source as a single record. |
 | [Wi-Fi](../lib/ArkOS/src/Wifi.cpp) | Arduino station stack; ESP-IDF ICMP callback publishes an atomic completion | Polls association every 100 ms and dispatches `WifiChanged` or `PingFinished` |
 | [Weather](../lib/ArkOS/src/Weather.cpp) | A single 12,288-byte FreeRTOS task runs HTTPS and parses bounded JSON | Consumes a completed result only for the current connection generation, updates the UTC offset and signals `WeatherChanged` |
 | [Clock](../lib/ArkOS/src/Clock.cpp) | SNTP sets system time after association | Uses system time or build time plus uptime; formatting applies the offset |

@@ -189,6 +189,11 @@ def exercise(args, state, restart=False):
         if not args.calculator: return
         tap(110,40,wait_draw=True)
         initial=shot(name+'-calculator')
+        if args.installer:
+            # The title and keypad must survive a desktop change and a cold boot.
+            reference=Path(state)/'calculator.rgb'
+            if name=='ma': reference.write_bytes(initial)
+            else: assert initial==reference.read_bytes(), 'Calculator language changed'
         tap(120,148)  # 5
         five=shot(name+'-five')
         assert five!=initial
@@ -269,6 +274,12 @@ def exercise(args, state, restart=False):
             return
         shot('installer')
         tap(100,51)
+        expect('[installer] starting easywave')
+        shot('easywave')
+        boot_button()
+        boot_button()
+        expect('[installer] menu')
+        tap(100,156)
         expect('[installer] Wi-Fi')
         networks=shot('setup')
         tap(155,60)
@@ -280,6 +291,19 @@ def exercise(args, state, restart=False):
         tap(100,86)
         expect('[ui] home')
         expect('[installer] starting minimalaurora')
+        if args.calculator:
+            tap(299,222)
+            expect('[ui] Settings')
+            tap(235,145)
+            expect('[ui] Appearance')
+            english=shot('en-appearance')[:320*190*3]
+            tap(250,66,wait_draw=True)
+            assert shot('ru-appearance')[:320*190*3]!=english
+            tap(295,18)
+            expect('[ui] Settings')
+            shot('ru-settings')
+            tap(160,222)
+            expect('[ui] home')
         shade('ma',shot('minimal-aurora'))
         calculator('ma')
         def reopen():
@@ -436,10 +460,10 @@ def exercise(args, state, restart=False):
         # A highlighted Next key can be followed by a stalled guest. Check both
         # the field label and the Join button, independent of previously typed text.
         key = shot('key')
-        assert key[:320*204*3]==direct[:320*204*3], 'selecting a network should skip SSID entry'
         def crop(frame, x, y, w, h):
             return b''.join(frame[(i*320+x)*3:(i*320+x+w)*3] for i in range(y,y+h))
         for rect in ((0,0,65,40), (264,174,48,20)):
+            assert crop(key,*rect)==crop(direct,*rect), 'selecting a network should skip SSID entry'
             assert crop(key,*rect) != crop(keyboard,*rect), 'Next did not open the password keyboard'
         tap(144, 88)    # t
         password = shot("password")

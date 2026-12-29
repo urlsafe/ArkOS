@@ -1,4 +1,14 @@
 #include "ArkOS.h"
+#ifdef ARKOS_BUTTON_BOARD
+namespace Ark {
+const char* Audio::inputName() const { return tr("Unavailable","Недоступно"); }
+const char* Audio::outputName() const { return inputName(); }
+void Audio::setVolume(int) {}
+bool Audio::beep(uint16_t,uint16_t) { return false; }
+bool Audio::monitor(bool) { return false; }
+void Audio::poll(uint32_t) {}
+}
+#else
 #ifdef ARKOS_STICK
 #include <M5Unified.h>
 #elif defined(ARKOS_S3_16MB)
@@ -68,22 +78,26 @@ void silence() {
 
 namespace Ark {
 const char* Audio::inputName() const {
-#ifdef ARKOS_PLUS2
-    return "Built-in PDM";
+#ifdef ARKOS_CARDPUTER
+    return "Cardputer PDM";
+#elif defined(ARKOS_PLUS2) || defined(ARKOS_STICK_PLUS)
+    return Ark::tr("Built-in PDM","Встроенный PDM");
 #elif defined(ARKOS_STICKS3)
-    return "Built-in ES8311";
+    return Ark::tr("Built-in ES8311","Встроенный ES8311");
 #elif defined(ARKOS_S3_16MB)
-    return "External ADC / GPIO1";
+    return Ark::tr("External ADC / GPIO1","Внешний АЦП / GPIO1");
 #else
-    return "External ADC / GPIO35";
+    return Ark::tr("External ADC / GPIO35","Внешний АЦП / GPIO35");
 #endif
 }
 
 const char* Audio::outputName() const {
-#ifdef ARKOS_PLUS2
-    return "Built-in buzzer";
+#ifdef ARKOS_CARDPUTER
+    return "Cardputer I2S";
+#elif defined(ARKOS_PLUS2) || defined(ARKOS_STICK_PLUS)
+    return Ark::tr("Built-in buzzer","Встроенный зуммер");
 #elif defined(ARKOS_STICKS3)
-    return "ES8311 speaker";
+    return Ark::tr("ES8311 speaker","Динамик ES8311");
 #elif defined(ARKOS_S3_16MB)
     return "I2S / MAX98357A";
 #else
@@ -174,3 +188,4 @@ void Audio::poll(uint32_t now) {
     _level = max(int(_level) * 3 / 4, min(100, level));
 }
 } // namespace Ark
+#endif

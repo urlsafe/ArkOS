@@ -2,6 +2,7 @@
 #include "Launcher.h"
 #include "RunRun.h"
 #include "SystemUI.h"
+#include "Wave.h"
 #if defined(ARDUINO) && defined(ARKOS_INSTALLER) && !defined(ARKOS_STICK)
 #include "../../../src/desktops/Aurora/fonts/ark_fonts.h"
 #define ARK_SMOOTH_LABELS
@@ -48,7 +49,7 @@ void* allocate(void*,void* p,size_t before,size_t after) {
 }
 void limit(lua_State* L,lua_Debug*) {
     if (--vm.steps<=0) {
-        violation="Instruction limit exceeded.";
+        violation=Ark::tr("Instruction limit exceeded.","Превышен лимит инструкций.");
         luaL_error(L,"instruction limit");
     }
 }
@@ -63,7 +64,7 @@ uint16_t color(lua_State* L,int arg) {
 }
 void charge(lua_State* L,int pixels) {
     if (--vm.calls<0 || (vm.pixels-=pixels)<0) {
-        violation="Display workload limit exceeded.";
+        violation=Ark::tr("Display workload limit exceeded.","Превышен лимит отрисовки.");
         luaL_error(L,"drawing limit");
     }
 }
@@ -110,6 +111,12 @@ int text(lua_State* L) {
     uint16_t c=color(L,4);
     int scale=lua_isnoneornil(L,5)?1:number(L,5,4);
     if (!scale || n>96) return luaL_error(L,"invalid label");
+    if (Ark::Text::extended(s)) {
+        int cells=min(Ark::Text::columns(s),(width-x)/(6*scale));
+        charge(L,cells*48*scale*scale);
+        Ark::Text::draw(s,x,y,c,scale);
+        return 0;
+    }
     char buf[97];
     n=min(n,size_t((width-x)/(6*scale)));
     for (size_t i=0;i<n;i++) buf[i]=s[i]>=32 && s[i]<=126?s[i]:'?';
@@ -133,11 +140,14 @@ int smooth(lua_State* L) {
     int x=number(L,1,width-1), y=number(L,2,height-1);
     size_t n=0;
     const char* s=luaL_checklstring(L,3,&n);
-    if (!n || n>32) return luaL_error(L,"invalid label");
-    for (size_t i=0;i<n;++i) if (s[i]<32 || s[i]>126) return luaL_error(L,"non-ASCII label");
+    if (!n || n>64 || Ark::Text::columns(s)>32) return luaL_error(L,"invalid label");
     auto fg=color(L,4), bg=color(L,5);
     bool large=lua_toboolean(L,6);
-    charge(L,6000+n*(large?1024:196));
+    charge(L,6000+Ark::Text::columns(s)*(large?1024:196));
+    if (Ark::Text::extended(s)) {
+        Ark::Text::draw(s,x,y,fg,large?3:1,!large);
+        return 0;
+    }
     auto& d=os.display;
     const uint8_t* font=large?ark_font_sb28:ark_font_sb12;
     static const uint8_t* current=nullptr;
@@ -147,8 +157,9 @@ int smooth(lua_State* L) {
     return 0;
 }
 #endif
+int language(lua_State* L) { lua_pushstring(L,Ark::russian()?"ru":"en"); return 1; }
 int info(lua_State* L) {
-    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced","sensor","theme","widgets","brightness",nullptr};
+    static const char* const keys[]={"time","date","weather","uptime","heap","wifi","bluetooth","volume","synced","sensor","theme","widgets","brightness","language","seconds","battery",nullptr};
     char buf[64];
     switch (luaL_checkoption(L,1,nullptr,keys)) {
         case 0: os.clock.timeStr(buf,sizeof buf); break;
@@ -164,6 +175,9 @@ int info(lua_State* L) {
         case 10: lua_pushinteger(L,Apps::appearance().theme); return 1;
         case 11: lua_pushboolean(L,Apps::appearance().widgets); return 1;
         case 12: lua_pushinteger(L,Apps::appearance().brightnessPercent()); return 1;
+        case 13: return language(L);
+        case 14: os.clock.secondsStr(buf,sizeof buf); break;
+        case 15: lua_pushinteger(L,os.battery()); return 1;
     }
     lua_pushstring(L,buf); return 1;
 }
@@ -209,7 +223,7 @@ int missing(lua_State* L) {
 }
 int init(lua_State* L) {
     static const luaL_Reg api[]={{"clear",clear},{"rect",rect},{"line",line},{"circle",circle},
-        {"text",text},{"info",info},{"after",after},{"trace",trace},
+        {"text",text},{"info",info},{"language",language},{"after",after},{"trace",trace},
 #ifdef ARK_SMOOTH_LABELS
         {"smooth",smooth},
 #endif
@@ -255,8 +269,8 @@ bool call(lua_CFunction entry) {
     lua_pushcfunction(L,entry);
     int result=lua_pcall(L,0,0,0);
     if (result!=LUA_OK) {
-        if (result==LUA_ERRMEM) violation="Lua memory exhausted.";
-        if (!violation && vm.fileAccess) violation="File API access blocked.";
+        if (result==LUA_ERRMEM) violation=Ark::tr("Lua memory exhausted.","Закончилась память Lua.");
+        if (!violation && vm.fileAccess) violation=Ark::tr("File API access blocked.","Доступ к файлам запрещён.");
         const char* why=lua_type(L,-1)==LUA_TSTRING?lua_tostring(L,-1):"runtime error";
         Serial.printf("[shell] %.110s\n",why);
         stopShell(); return false;
@@ -269,13 +283,19 @@ bool call(lua_CFunction entry) {
     else if (vm.request==8) openInstaller();
     else if (vm.request==0) launcher.menu();
     else if (vm.request>=2 && vm.request<=6 && redirect(Ark::Feature(vm.request-2))) return true;
-    else if (vm.request>=0) { vm.inApp=true; openApp(vm.request); }
+    else if (vm.request>=0) {
+        vm.inApp=true;
+        if (Wave::enabled()) Wave::open(vm.request); else openApp(vm.request);
+    }
 #endif
     return true;
 }
 } // namespace
 
 void stopShell() {
+#ifdef ARKOS_INSTALLER
+    if (vm.inApp && Wave::enabled()) Wave::close();
+#endif
     if (vm.L) lua_close(vm.L);
     vm=Machine{};
 }
@@ -301,6 +321,9 @@ bool startShell(const char* data,size_t size) {
     return ok;
 }
 bool redraw() { vm.inApp=false; return call(paint); }
+#ifdef ARKOS_INSTALLER
+bool onDesktop() { return vm.L && !vm.inApp && !application && !shade.visible(); }
+#endif
 bool startApplication(const char* data,size_t size) {
     suspended=vm;
     vm=Machine{};
@@ -324,23 +347,25 @@ bool dispatch(const Ark::Event& e) {
     if (shade.visible()) {
         if (!shade.event(e)) return true;
         if (launcher.active()) launcher.repaint();
-        else if (vm.inApp) repaintSystemApp();
+        else if (vm.inApp) { if (Wave::enabled()) Wave::draw(); else repaintSystemApp(); }
         else return redraw();
         return true;
     }
     if (Apps::Notifications::gesture(e)) {
         const Ark::Event cancel{Ark::EventType::Cancel,e.x,e.y};
         if (launcher.active()) launcher.event(cancel);
-        else if (vm.inApp) systemApps().onEvent(cancel);
+        else if (vm.inApp) { if (Wave::enabled()) Wave::event(cancel); else systemApps().onEvent(cancel); }
         else if (!appEvent(cancel)) return false;
         if (vm.L) shade.open();
         return true;
     }
     if (launcher.active()) {
         launcher.event(e);
+        if (!launcher.active() && vm.inApp && Wave::enabled()) { Wave::draw(); return true; }
         return launcher.active() || redraw();
     }
     if (vm.inApp) {
+        if (Wave::enabled()) return Wave::event(e) || redraw();
         systemApps().onEvent(e);
         return !vm.L || launcher.active() || !atHome() || redraw();
     }
@@ -360,7 +385,8 @@ bool dispatch(const Ark::Event& e) {
 bool frame(uint32_t now) {
     if (shade.visible()) return true;
     if (launcher.active()) { launcher.tick(now); return launcher.active() || redraw(); }
-    if (vm.inApp) systemApps().tick(now);
+    if (vm.inApp && Wave::enabled()) Wave::tick(now);
+    else if (vm.inApp) systemApps().tick(now);
     else return appFrame(now);
     return true;
 }

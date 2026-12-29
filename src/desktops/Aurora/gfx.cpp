@@ -154,6 +154,11 @@ static void selectFont(const uint8_t* font) {
 
 void drawText(const uint8_t* font, const char* s, int x, int y, uint16_t fg, uint16_t bg, uint8_t datum) {
     if (!font || !s) return;
+    if (strpbrk(s,"\xd0\xd1")) {
+        int w=Ark::Text::columns(s)*6;
+        Ark::Text::draw(s,x-(datum==MR_DATUM?w:datum==MC_DATUM?w/2:0),y-4,fg);
+        return;
+    }
     selectFont(font);
     tft.setTextDatum(datum);
     tft.setTextColor(fg, bg);
@@ -162,6 +167,7 @@ void drawText(const uint8_t* font, const char* s, int x, int y, uint16_t fg, uin
 
 int textWidth(const uint8_t* font, const char* s) {
     if (!font || !s) return 0;
+    if (strpbrk(s,"\xd0\xd1")) return Ark::Text::columns(s)*6;
     selectFont(font);
     return tft.textWidth(s);
 }

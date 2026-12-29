@@ -1,5 +1,9 @@
 # Create a native desktop
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 To write a portable Lua shell for ArkOS-Installer, start with the [.adesk guide](INSTALLER.md). This tutorial covers custom C++ behavior in a dedicated firmware build.
 
 Build a small dashboard called Counter. It displays the time and counts taps or A presses. BOOT or a long A press resets the count. The same source works on touch boards and M5Stick. You can then reuse the bundled apps or attach an independent module.

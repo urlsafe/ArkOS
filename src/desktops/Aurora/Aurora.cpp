@@ -195,7 +195,7 @@ void Aurora::begin() {
 
     // 7. progress bar + status line
     drawBootBar(0);
-    drawBootStatus("Starting Aurora", 0, false);
+    drawBootStatus(Ark::tr("Starting Aurora","Запуск Aurora"), 0, false);
     _bootStart = millis();
     Serial.println("[ui] splash");
 }
@@ -213,7 +213,7 @@ void Aurora::animateBoot(uint32_t elapsed) {
     if (_bootPct == pct) return;
     drawBootRing(_bootPct, pct);
     drawBootBar(pct);
-    drawBootStatus("Welcome to ArkOS", pct, pct == 100);
+    drawBootStatus(Ark::tr("Welcome to ArkOS","Добро пожаловать в ArkOS"), pct, pct == 100);
     _bootPct = pct;
 }
 
@@ -235,7 +235,7 @@ void Aurora::drawDesktop() {
             for (int j=0;j<6;++j) tft.fillSmoothCircle(x-7+j%3*7,40+j/3*8,2,tile,Color::White);
         }
         char name[17];
-        snprintf(name,sizeof name,"%s",i?Desk::launcher.name(i-1):"ArkStore");
+        snprintf(name,sizeof name,"%s",i?Desk::launcher.caption(i-1,true):"ArkStore");
         while (textWidth(F_M10,name)>68) name[strlen(name)-1]=0;
         drawText(F_M10,name,x,77,Color::White,wallpaperPixelSlow(x,77),MC_DATUM);
     }
@@ -291,12 +291,12 @@ void Aurora::drawClockWidget(bool refresh) {
     drawText(F_M11, dbuf, right, 95, rgb(178, 194, 232), wallpaperPixelSlow(right - 30, 95), MR_DATUM);
     char weather[48];
     os.weather.summary(weather,sizeof weather);
-    drawText(F_SB12,"Weather",15,133,Color::CyanLight,wallpaperPixelSlow(15,133),ML_DATUM);
+    drawText(F_SB12,Ark::tr("Weather","Погода"),15,133,Color::CyanLight,wallpaperPixelSlow(15,133),ML_DATUM);
     drawText(F_M11,weather,right,133,Color::White,wallpaperPixelSlow(right-50,133),MR_DATUM);
 }
 
 void Aurora::drawHint() {
-    drawText(F_M10, "Swipe down for notifications", 14, 190, rgb(177, 198, 232), wallpaperPixelSlow(14, 190),
+    drawText(F_M10, Ark::tr("Swipe down for notifications","Смахните вниз для уведомлений"), 14, 190, rgb(177, 198, 232), wallpaperPixelSlow(14, 190),
               ML_DATUM);
 }
 

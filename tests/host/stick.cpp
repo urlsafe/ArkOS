@@ -35,6 +35,8 @@ int main() {
     A(); holdA(); B(); B(); B(); B(); A(); assert(lcd.at()=="Time & weather");
     holdA(); holdB(); holdB(); A(); assert(lcd.at()=="Appearance");
     B(); A(); assert(lcd.brightness==51);
+    B(); B(); A(); loadLanguage(); assert(russian());
+    A(); assert(!russian() && lcd.at()=="Appearance");
     holdA(); holdA(); B(); B(); A(); assert(lcd.at(8,8)=="Notifications"); A(); assert(lcd.at()=="MA");
     puts("PASS: Stick 240x135 layout, A/B clicks and holds, apps, speaker, mic, masked Wi-Fi keyboard");
 }

@@ -8,3 +8,5 @@ emulator/core/*.dll
 emulator/vendor/
 emulator/defaults/
 github/
+emulator/core/*.so
+emulator/core/*.dylib

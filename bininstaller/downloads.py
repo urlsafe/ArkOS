@@ -6,6 +6,7 @@ from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 
 import catalog
+from ark_locale import tr
 
 
 def save(path, data):
@@ -22,12 +23,12 @@ def save(path, data):
 def get(url, limit, progress):
     with urlopen(url, timeout=30) as response:
         if response.status != 200 or response.url != url:
-            raise ValueError('Unexpected response from GitHub Pages')
+            raise ValueError(tr('Unexpected response from GitHub Pages', 'Неожиданный ответ GitHub Pages'))
         data = bytearray()
         while chunk := response.read(128*1024):
             data.extend(chunk)
             if len(data) > limit:
-                raise ValueError('Download larger than expected')
+                raise ValueError(tr('Download larger than expected', 'Размер файла превышает ожидаемый'))
             progress(len(data))
         return bytes(data)
 
@@ -40,8 +41,8 @@ class Library:
         self.files = {}
 
     def fetch(self, name, path, progress):
-        if name not in catalog.IMAGES + catalog.TOOLS:
-            raise ValueError('Unknown file')
+        if name not in (*catalog.IMAGES, *catalog.TOOLS, *catalog.UNIX_STUDIO.values()):
+            raise ValueError(tr('Unknown file', 'Неизвестный файл'))
         item = self.files[name]
         if path.is_file() and path.stat().st_size == item['bytes'] and catalog.matches(path.read_bytes(), item):
             progress(item['bytes'])
@@ -55,7 +56,7 @@ class Library:
     def sync(self):
         index = self.folder/'catalog.json'
         offline = False
-        self.progress('Получение каталога ArkOS…', 0)
+        self.progress(tr('Fetching the ArkOS catalog…', 'Получение каталога ArkOS…'), 0)
         try:
             raw = get(self.base+'catalog.json', 32768, lambda n: None)
         except (OSError, HTTPException):
@@ -75,7 +76,7 @@ class Library:
                 self.image(board, edition)
         if not offline:
             save(index, raw)
-        return f'{len(catalog.IMAGES)} файлов проверено' + ('  ·  без сети' if offline else '  ·  SHA-256')
+        return tr(f'{len(catalog.IMAGES)} files verified', f'{len(catalog.IMAGES)} файлов проверено') + (tr('  ·  offline', '  ·  без сети') if offline else '  ·  SHA-256')
 
     def image(self, board, edition):
         data = (self.folder/catalog.filename(board, edition)).read_bytes()
@@ -83,7 +84,7 @@ class Library:
         return data
 
     def tool(self, name, target):
-        if name not in catalog.TOOLS or target.suffix.lower() != Path(name).suffix:
-            raise ValueError('Сохраните файл с исходным расширением.')
+        if name not in (*catalog.TOOLS,*catalog.UNIX_STUDIO.values()) or name not in self.files or target.suffix.lower() != Path(name).suffix:
+            raise ValueError(tr('Keep the original file extension.', 'Сохраните файл с исходным расширением.'))
         self.fetch(name, target, lambda n: self.progress(name, n*100/self.files[name]['bytes']))
-        return f'{target.name}  ·  SHA-256 проверен'
+        return tr(f'{target.name}  ·  SHA-256 verified', f'{target.name}  ·  SHA-256 проверен')

@@ -1,0 +1,188 @@
+PlatformIO ID,Model,MCU,Flash MB,Status
+4d_systems_esp32s3_gen4_r8n16,4D Systems GEN4-ESP32 16MB (ESP32S3-R8N16),esp32s3,16,Experimental / external peripherals / unverified
+adafruit_camera_esp32s3,Adafruit pyCamera S3,esp32s3,4,Experimental / external peripherals / unverified
+adafruit_feather_esp32_v2,Adafruit Feather ESP32 V2,esp32,8,Experimental / external peripherals / unverified
+adafruit_feather_esp32s3,Adafruit Feather ESP32-S3 2MB PSRAM,esp32s3,4,Experimental / external peripherals / unverified
+adafruit_feather_esp32s3_nopsram,Adafruit Feather ESP32-S3 No PSRAM,esp32s3,8,Experimental / external peripherals / unverified
+adafruit_feather_esp32s3_reversetft,Adafruit Feather ESP32-S3 Reverse TFT,esp32s3,4,Experimental / external peripherals / unverified
+adafruit_feather_esp32s3_tft,Adafruit Feather ESP32-S3 TFT,esp32s3,4,Experimental / external peripherals / unverified
+adafruit_itsybitsy_esp32,Adafruit ItsyBitsy ESP32,esp32,8,Experimental / external peripherals / unverified
+adafruit_matrixportal_esp32s3,Adafruit MatrixPortal ESP32-S3,esp32s3,8,Experimental / external peripherals / unverified
+adafruit_metro_esp32s3,Adafruit Metro ESP32-S3,esp32s3,16,Experimental / external peripherals / unverified
+adafruit_qtpy_esp32,Adafruit QT Py ESP32,esp32,8,Experimental / external peripherals / unverified
+adafruit_qtpy_esp32s3_n4r2,Adafruit QT Py ESP32-S3 (4M Flash 2M PSRAM),esp32s3,4,Experimental / external peripherals / unverified
+adafruit_qtpy_esp32s3_nopsram,Adafruit QT Py ESP32-S3 No PSRAM,esp32s3,8,Experimental / external peripherals / unverified
+adafruit_qualia_s3_rgb666,Adafruit Qualia ESP32-S3 RGB666,esp32s3,16,Experimental / external peripherals / unverified
+alksesp32,ALKS ESP32,esp32,4,Experimental / external peripherals / unverified
+arduino_nano_esp32,Arduino Nano ESP32,esp32s3,16,Experimental / external peripherals / unverified
+atd147_s3,ArtronShop ATD1.47-S3,esp32s3,8,Experimental / external peripherals / unverified
+aventen_s3_sync,Aventen S3 Sync,esp32s3,16,Experimental / external peripherals / unverified
+az-delivery-devkit-v4,AZ-Delivery ESP-32 Dev Kit C V4,esp32,4,Experimental / external peripherals / unverified
+bee_data_logger,Smart Bee Data Logger,esp32s3,8,Experimental / external peripherals / unverified
+bee_motion_s3,Smart Bee Motion S3,esp32s3,8,Experimental / external peripherals / unverified
+bee_s3,Smart Bee S3,esp32s3,8,Experimental / external peripherals / unverified
+bpi-bit,BPI-Bit,esp32,4,Experimental / external peripherals / unverified
+bpi_leaf_s3,BPI-Leaf-S3,esp32s3,8,Experimental / external peripherals / unverified
+cnrs_aw2eth,CNRS AW2ETH,esp32,4,Experimental / external peripherals / unverified
+connaxio_espoir,Connaxio's Espoir,esp32,4,Experimental / external peripherals / unverified
+cytron_maker_feather_aiot_s3,Cytron Maker Feather AIoT S3,esp32s3,8,Experimental / external peripherals / unverified
+d-duino-32,D-duino-32,esp32,4,Experimental / external peripherals / unverified
+deneyapkart,Deneyap Kart,esp32,4,Experimental / external peripherals / unverified
+deneyapkart1A,Deneyap Kart 1A,esp32,4,Experimental / external peripherals / unverified
+deneyapkart1Av2,Deneyap Kart 1A v2,esp32s3,4,Experimental / external peripherals / unverified
+denky32,Denky32 (WROOM32),esp32,4,Experimental / external peripherals / unverified
+denky_d4,Denky D4 (PICO-V3-02),esp32,8,Experimental / external peripherals / unverified
+dfrobot_firebeetle2_esp32e,DFRobot Firebeetle 2 ESP32-E,esp32,4,Experimental / external peripherals / unverified
+dfrobot_firebeetle2_esp32s3,DFRobot Firebeetle 2 ESP32-S3,esp32s3,4,Experimental / external peripherals / unverified
+dfrobot_romeo_esp32s3,DFRobot Romeo ESP32-S3,esp32s3,16,Experimental / external peripherals / unverified
+dpu_esp32,TAMC DPU ESP32,esp32,8,Experimental / external peripherals / unverified
+edgebox-esp-100,Seeed Studio Edgebox-ESP-100,esp32s3,4,Experimental / external peripherals / unverified
+esp-wrover-kit,Espressif ESP-WROVER-KIT,esp32,4,Experimental / external peripherals / unverified
+esp32-devkitlipo,OLIMEX ESP32-DevKit-LiPo,esp32,4,Experimental / external peripherals / unverified
+esp32-evb,OLIMEX ESP32-EVB,esp32,4,Experimental / external peripherals / unverified
+esp32-gateway,OLIMEX ESP32-GATEWAY,esp32,4,Experimental / external peripherals / unverified
+esp32-pico-devkitm-2,Espressif ESP32-PICO-DevKitM-2,esp32,8,Experimental / external peripherals / unverified
+esp32-poe,OLIMEX ESP32-PoE,esp32,4,Experimental / external peripherals / unverified
+esp32-poe-iso,OLIMEX ESP32-PoE-ISO,esp32,4,Experimental / external peripherals / unverified
+esp32-pro,OLIMEX ESP32-PRO,esp32,4,Experimental / external peripherals / unverified
+esp32-s3-devkitc-1,"Espressif ESP32-S3-DevKitC-1-N8 (8 MB QD, No PSRAM)",esp32s3,8,Experimental / external peripherals / unverified
+esp32-s3-devkitm-1,Espressif ESP32-S3-DevKitM-1,esp32s3,8,Experimental / external peripherals / unverified
+esp320,Electronic SweetPeas ESP320,esp32,4,Experimental / external peripherals / unverified
+esp32cam,AI Thinker ESP32-CAM,esp32,4,Experimental / external peripherals / unverified
+esp32dev,Espressif ESP32 Dev Module,esp32,4,Experimental / external peripherals / unverified
+esp32doit-devkit-v1,DOIT ESP32 DEVKIT V1,esp32,4,Experimental / external peripherals / unverified
+esp32doit-espduino,DOIT ESPduino32,esp32,4,Experimental / external peripherals / unverified
+esp32s3_powerfeather,ESP32-S3 PowerFeather,esp32s3,8,Experimental / external peripherals / unverified
+esp32s3box,Espressif ESP32-S3-Box,esp32s3,16,Experimental / external peripherals / unverified
+esp32s3camlcd,ESP32S3 CAM LCD,esp32s3,8,Experimental / external peripherals / unverified
+esp32s3usbotg,Espressif ESP32-S3-USB-OTG,esp32s3,8,Experimental / external peripherals / unverified
+esp32thing,SparkFun ESP32 Thing,esp32,4,Experimental / external peripherals / unverified
+esp32thing_plus,SparkFun ESP32 Thing Plus,esp32,16,Experimental / external peripherals / unverified
+esp32vn-iot-uno,ESP32vn IoT Uno,esp32,4,Experimental / external peripherals / unverified
+espea32,April Brother ESPea32,esp32,4,Experimental / external peripherals / unverified
+espectro32,ESPectro32,esp32,4,Experimental / external peripherals / unverified
+espino32,ESPino32,esp32,4,Experimental / external peripherals / unverified
+etboard,ETBoard,esp32,4,Experimental / external peripherals / unverified
+featheresp32,Adafruit ESP32 Feather,esp32,4,Experimental / external peripherals / unverified
+firebeetle32,FireBeetle-ESP32,esp32,16,Experimental / external peripherals / unverified
+fm-devkit,ESP32 FM DevKit,esp32,4,Experimental / external peripherals / unverified
+frogboard,Frog Board ESP32,esp32,4,Experimental / external peripherals / unverified
+healthypi4,ProtoCentral HealthyPi 4,esp32,4,Experimental / external peripherals / unverified
+heltec_wifi_kit_32,Heltec WiFi Kit 32,esp32,4,Experimental / external peripherals / unverified
+heltec_wifi_kit_32_v2,Heltec WiFi Kit 32 (V2),esp32,8,Experimental / external peripherals / unverified
+heltec_wifi_kit_32_V3,Heltec WiFi Kit 32 (V3),esp32s3,8,Experimental / external peripherals / unverified
+heltec_wifi_lora_32,Heltec WiFi LoRa 32,esp32,4,Experimental / external peripherals / unverified
+heltec_wifi_lora_32_V2,Heltec WiFi LoRa 32 (V2),esp32,8,Experimental / external peripherals / unverified
+heltec_wifi_lora_32_V3,Heltec WiFi LoRa 32 (V3),esp32s3,8,Experimental / external peripherals / unverified
+heltec_wireless_stick,Heltec Wireless Stick,esp32,8,Experimental / external peripherals / unverified
+heltec_wireless_stick_lite,Heltec Wireless Stick Lite,esp32,4,Experimental / external peripherals / unverified
+honeylemon,HONEYLemon,esp32,4,Experimental / external peripherals / unverified
+hornbill32dev,Hornbill ESP32 Dev,esp32,4,Experimental / external peripherals / unverified
+hornbill32minima,Hornbill ESP32 Minima,esp32,4,Experimental / external peripherals / unverified
+imbrios-logsens-v1p1,Imbrios LogSens V1P1,esp32,4,Experimental / external peripherals / unverified
+inex_openkb,INEX OpenKB,esp32,4,Experimental / external peripherals / unverified
+intorobot,IntoRobot Fig,esp32,4,Experimental / external peripherals / unverified
+iotaap_magnolia,IoTaaP Magnolia,esp32,4,Experimental / external peripherals / unverified
+iotbusio,oddWires IoT-Bus Io,esp32,4,Experimental / external peripherals / unverified
+iotbusproteus,oddWires IoT-Bus Proteus,esp32,4,Experimental / external peripherals / unverified
+ioxesp32,ArtronShop IOXESP32,esp32,4,Experimental / external peripherals / unverified
+ioxesp32ps,ArtronShop IOXESP32PS,esp32,4,Experimental / external peripherals / unverified
+kb32-ft,MakerAsia KB32-FT,esp32,4,Experimental / external peripherals / unverified
+kits-edu,KITS ESP32 EDU,esp32,4,Experimental / external peripherals / unverified
+labplus_mpython,Labplus mPython,esp32,8,Experimental / external peripherals / unverified
+lilka_v2,Lilka v2,esp32s3,16,Experimental / external peripherals / unverified
+lilygo-t-display,LilyGo T-Display,esp32,4,Experimental / external peripherals / unverified
+lilygo-t-display-s3,LilyGo T-Display-S3,esp32s3,16,Experimental / external peripherals / unverified
+lionbit,Lion:Bit Dev Board,esp32,4,Experimental / external peripherals / unverified
+lionbits3,Lion:Bit S3 STEM Dev Board,esp32s3,4,Experimental / external peripherals / unverified
+lolin32,WEMOS LOLIN32,esp32,4,Experimental / external peripherals / unverified
+lolin32_lite,WEMOS LOLIN32 Lite,esp32,4,Experimental / external peripherals / unverified
+lolin_d32,WEMOS LOLIN D32,esp32,4,Experimental / external peripherals / unverified
+lolin_d32_pro,WEMOS LOLIN D32 PRO,esp32,4,Experimental / external peripherals / unverified
+lolin_s3,WEMOS LOLIN S3,esp32s3,16,Experimental / external peripherals / unverified
+lolin_s3_mini,WEMOS LOLIN S3 Mini,esp32s3,4,Experimental / external peripherals / unverified
+lolin_s3_pro,WEMOS LOLIN S3 PRO,esp32s3,16,Experimental / external peripherals / unverified
+lopy,Pycom LoPy,esp32,4,Experimental / external peripherals / unverified
+lopy4,Pycom LoPy4,esp32,4,Experimental / external peripherals / unverified
+m5stack-atom,M5Stack-ATOM,esp32,4,Experimental / external peripherals / unverified
+m5stack-atoms3,M5Stack AtomS3,esp32s3,8,Experimental / external peripherals / unverified
+m5stack-core-esp32,M5Stack Core ESP32,esp32,4,Experimental / external peripherals / unverified
+m5stack-core-esp32-16M,M5Stack Core ESP32 16M,esp32,16,Experimental / external peripherals / unverified
+m5stack-core2,M5Stack Core2,esp32,16,Experimental / external peripherals / unverified
+m5stack-coreink,M5Stack-Core Ink,esp32,4,Experimental / external peripherals / unverified
+m5stack-cores3,M5Stack CoreS3,esp32s3,16,Experimental / external peripherals / unverified
+m5stack-fire,M5Stack FIRE,esp32,16,Experimental / external peripherals / unverified
+m5stack-grey,M5Stack GREY ESP32,esp32,16,Experimental / external peripherals / unverified
+m5stack-stamps3,M5Stack StampS3,esp32s3,8,Experimental / external peripherals / unverified
+m5stack-station,M5Stack Station,esp32,16,Experimental / external peripherals / unverified
+m5stack-timer-cam,M5Stack Timer CAM,esp32,4,Experimental / external peripherals / unverified
+m5stamp-pico,M5Stamp-Pico,esp32,4,Experimental / external peripherals / unverified
+m5stick-c,M5Stick-C,esp32,4,Experimental / external peripherals / unverified
+magicbit,MagicBit,esp32,4,Experimental / external peripherals / unverified
+mgbot-iotik32a,MGBOT IOTIK 32A,esp32,4,Experimental / external peripherals / unverified
+mgbot-iotik32b,MGBOT IOTIK 32B,esp32,4,Experimental / external peripherals / unverified
+mhetesp32devkit,MH ET LIVE ESP32DevKIT,esp32,4,Experimental / external peripherals / unverified
+mhetesp32minikit,MH ET LIVE ESP32MiniKit,esp32,4,Experimental / external peripherals / unverified
+microduino-core-esp32,Microduino Core ESP32,esp32,4,Experimental / external peripherals / unverified
+motorgo_mini_1,MotorGo Mini 1 (ESP32-S3),esp32s3,4,Experimental / external peripherals / unverified
+namino_arancio,Namino Arancio,esp32s3,4,Experimental / external peripherals / unverified
+namino_rosso,Namino Rosso,esp32s3,4,Experimental / external peripherals / unverified
+nano32,MakerAsia Nano32,esp32,4,Experimental / external peripherals / unverified
+nebulas3,Kinetic Dynamics Nebula S3,esp32s3,4,Experimental / external peripherals / unverified
+node32s,Node32s,esp32,4,Experimental / external peripherals / unverified
+nodemcu-32s,NodeMCU-32S,esp32,4,Experimental / external peripherals / unverified
+nscreen-32,YeaCreate NSCREEN-32,esp32,16,Experimental / external peripherals / unverified
+odroid_esp32,ODROID-GO,esp32,16,Experimental / external peripherals / unverified
+onehorse32dev,Onehorse ESP32 Dev Module,esp32,4,Experimental / external peripherals / unverified
+oroca_edubot,OROCA EduBot,esp32,4,Experimental / external peripherals / unverified
+pico32,ESP32 Pico Kit,esp32,4,Experimental / external peripherals / unverified
+piranha_esp32,Fishino Piranha ESP-32,esp32,4,Experimental / external peripherals / unverified
+pocket_32,Dongsen Tech Pocket 32,esp32,4,Experimental / external peripherals / unverified
+pycom_gpy,Pycom GPy,esp32,4,Experimental / external peripherals / unverified
+qchip,Qchip,esp32,4,Experimental / external peripherals / unverified
+quantum,Noduino Quantum,esp32,16,Experimental / external peripherals / unverified
+redpill_esp32s3,Munich Labs RedPill ESP32-S3,esp32s3,8,Experimental / external peripherals / unverified
+roboheart_hercules,RoboHeart Hercules,esp32,4,Experimental / external peripherals / unverified
+s_odi_ultra,S.ODI Ultra v1,esp32,4,Experimental / external peripherals / unverified
+seeed_xiao_esp32s3,Seeed Studio XIAO ESP32S3,esp32s3,8,Experimental / external peripherals / unverified
+sensesiot_weizen,LOGISENSES Senses Weizen,esp32,4,Experimental / external peripherals / unverified
+sg-o_airMon,SG-O AirMon,esp32,4,Experimental / external peripherals / unverified
+sparkfun_esp32_iot_redboard,SparkFun ESP32 IoT RedBoard,esp32,4,Experimental / external peripherals / unverified
+sparkfun_esp32micromod,SparkFun ESP32 MicroMod,esp32,4,Experimental / external peripherals / unverified
+sparkfun_esp32s2_thing_plus_c,SparkFun ESP32 Thing Plus C,esp32,16,Experimental / external peripherals / unverified
+sparkfun_lora_gateway_1-channel,SparkFun LoRa Gateway 1-Channel,esp32,4,Experimental / external peripherals / unverified
+tamc_termod_s3,TAMC Termod S3,esp32s3,8,Experimental / external peripherals / unverified
+tinypico,Unexpected Maker TinyPICO,esp32,4,Experimental / external peripherals / unverified
+trueverit-iot-driver,Trueverit ESP32 Universal IoT Driver,esp32,4,Experimental / external peripherals / unverified
+trueverit-iot-driver-mk2,Trueverit ESP32 Universal IoT Driver MK II,esp32,4,Experimental / external peripherals / unverified
+trueverit-iot-driver-mk3,Trueverit ESP32 Universal IoT Driver MK III,esp32,4,Experimental / external peripherals / unverified
+ttgo-lora32-v1,TTGO LoRa32-OLED V1,esp32,4,Experimental / external peripherals / unverified
+ttgo-lora32-v2,TTGO LoRa32-OLED V2,esp32,4,Experimental / external peripherals / unverified
+ttgo-lora32-v21,TTGO LoRa32-OLED v2.1.6,esp32,4,Experimental / external peripherals / unverified
+ttgo-t-beam,TTGO T-Beam,esp32,4,Experimental / external peripherals / unverified
+ttgo-t-watch,TTGO T-Watch,esp32,16,Experimental / external peripherals / unverified
+ttgo-t1,TTGO T1,esp32,4,Experimental / external peripherals / unverified
+ttgo-t7-v13-mini32,TTGO T7 V1.3 Mini32,esp32,4,Experimental / external peripherals / unverified
+ttgo-t7-v14-mini32,TTGO T7 V1.4 Mini32,esp32,4,Experimental / external peripherals / unverified
+turta_iot_node,Turta IoT Node,esp32,4,Experimental / external peripherals / unverified
+um_feathers3,Unexpected Maker FeatherS3,esp32s3,16,Experimental / external peripherals / unverified
+um_nanos3,Unexpected Maker NanoS3,esp32s3,8,Experimental / external peripherals / unverified
+um_pros3,Unexpected Maker PROS3,esp32s3,16,Experimental / external peripherals / unverified
+um_tinys3,Unexpected Maker TinyS3,esp32s3,8,Experimental / external peripherals / unverified
+unphone7,unPhone 7,esp32,4,Experimental / external peripherals / unverified
+unphone8,unPhone 8,esp32s3,8,Experimental / external peripherals / unverified
+unphone9,unPhone 9,esp32s3,8,Experimental / external peripherals / unverified
+upesy_wroom,uPesy ESP32 Wroom DevKit,esp32,4,Experimental / external peripherals / unverified
+upesy_wrover,uPesy ESP32 Wrover DevKit,esp32,4,Experimental / external peripherals / unverified
+vintlabs-devkit-v1,VintLabs ESP32 Devkit,esp32,4,Experimental / external peripherals / unverified
+watchy,SQFMI Watchy v2.0,esp32,4,Experimental / external peripherals / unverified
+wemos_d1_mini32,WEMOS D1 MINI ESP32,esp32,4,Experimental / external peripherals / unverified
+wemos_d1_uno32,WEMOS D1 R32,esp32,4,Experimental / external peripherals / unverified
+wemosbat,WeMos WiFi and Bluetooth Battery,esp32,4,Experimental / external peripherals / unverified
+wesp32,Silicognition wESP32,esp32,4,Experimental / external peripherals / unverified
+widora-air,Widora AIR,esp32,16,Experimental / external peripherals / unverified
+wifiduino32,Blinker WiFiduino32,esp32,4,Experimental / external peripherals / unverified
+wifiduino32s3,Blinker WiFiduino32S3,esp32s3,8,Experimental / external peripherals / unverified
+wipy3,Pycom WiPy3,esp32,4,Experimental / external peripherals / unverified
+wt32-eth01,Wireless-Tag WT32-ETH01 Ethernet Module,esp32,4,Experimental / external peripherals / unverified
+xinabox_cw02,XinaBox CW02,esp32,4,Experimental / external peripherals / unverified

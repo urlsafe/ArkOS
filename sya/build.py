@@ -18,10 +18,10 @@ def main():
     WORK.mkdir(exist_ok=True,parents=True)
     subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--onefile','--windowed',
                     '--log-level','WARN','--name','SetYourArk','--distpath',OUT,'--workpath',WORK,
-                    '--specpath',WORK,HERE/'sya.py'],check=True)
+                    '--paths',ROOT/'tools','--specpath',WORK,HERE/'sya.py'],check=True)
     subprocess.run([OUT/'SetYourArk.exe','--self-test'],timeout=60,check=True)
     shutil.copyfile(Path(sys.base_prefix)/'LICENSE.txt',WORK/'Python.txt')
-    subprocess.run([nsis,'/V2',HERE/'setup.nsi'],cwd=HERE,check=True)
+    subprocess.run([nsis,'/V2','/INPUTCHARSET','UTF8',HERE/'setup.nsi'],cwd=HERE,check=True)
     path=OUT/'SYA-Setup-win64.exe'
     print(path,hashlib.sha256(path.read_bytes()).hexdigest())
 

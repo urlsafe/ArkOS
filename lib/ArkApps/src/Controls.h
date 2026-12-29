@@ -8,6 +8,12 @@ constexpr uint16_t White = 0xffff, Mint = 0x4f5a, Muted = 0xadd9, Blue = 0x55ff,
 inline void label(const char* s, int x, int y, uint16_t fg = White, uint16_t bg = Background,
                   uint8_t datum = MC_DATUM, uint8_t font = 2) {
     auto& d = Ark::os.display;
+    if (Ark::Text::extended(s)) {
+        int scale=font==4?2:1;
+        int w=Ark::Text::columns(s)*(font==2?8:6*scale);
+        Ark::Text::draw(s,datum==MC_DATUM?x-w/2:x,y-(font==1?4:8),fg,scale,font==2);
+        return;
+    }
     if (d.fontLoaded) d.unloadFont();
     d.setTextDatum(datum);
     d.setTextColor(fg, bg);

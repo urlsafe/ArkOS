@@ -13,13 +13,38 @@
  *
  * Nothing here knows about any particular firmware.
  */
+#ifdef _WIN32
 #include <windows.h>
+#define API __declspec(dllexport)
+#else
+#define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
+#include <time.h>
+#include <pthread.h>
+#include <dlfcn.h>
+#define API __attribute__((visibility("default")))
+typedef int32_t LONG;
+typedef int64_t LONG64;
+typedef pthread_mutex_t SRWLOCK;
+#define SRWLOCK_INIT PTHREAD_MUTEX_INITIALIZER
+#define AcquireSRWLockExclusive pthread_mutex_lock
+#define ReleaseSRWLockExclusive pthread_mutex_unlock
+#define InterlockedExchange(p,v) __atomic_exchange_n(p,v,__ATOMIC_SEQ_CST)
+#define InterlockedExchangeAdd(p,v) __atomic_fetch_add(p,v,__ATOMIC_SEQ_CST)
+#define InterlockedIncrement(p) __atomic_add_fetch(p,1,__ATOMIC_SEQ_CST)
+#define InterlockedIncrement64 InterlockedIncrement
+#define InterlockedDecrement(p) __atomic_sub_fetch(p,1,__ATOMIC_SEQ_CST)
+#define GetProcAddress dlsym
+static int64_t GetTickCount64(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC,&ts);
+    return (int64_t)ts.tv_sec*1000 + ts.tv_nsec/1000000;
+}
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
-
-#define API __declspec(dllexport)
 
 /* ------------------------------------------------------------------ config */
 
@@ -736,7 +761,11 @@ static const short g_pinmap[NGPIO + 1] = {
 static callbacks_t g_callbacks;
 static uint8_t g_in_default[NGPIO];
 
+#ifdef _WIN32
 static DWORD WINAPI qemu_thread(LPVOID p)
+#else
+static void *qemu_thread(void *p)
+#endif
 {
     start_args_t *a = (start_args_t *)p;
     q_qemu_init(a->argc, a->argv, NULL);
@@ -765,8 +794,12 @@ static DWORD WINAPI qemu_thread(LPVOID p)
 API int cyd_start(const cyd_config_t *cfg, const uint8_t *input_defaults, int argc, char **argv)
 {
     static start_args_t args;
+#ifdef _WIN32
     HMODULE hq = GetModuleHandleA("libqemu-xtensa.dll");
     if (!hq) { snprintf(g_error, sizeof g_error, "libqemu-xtensa.dll is not loaded"); return -1; }
+#else
+    void *hq = RTLD_DEFAULT;
+#endif
     if (g_started) { snprintf(g_error, sizeof g_error, "already started"); return -3; }
 
     QSYM(q_qemu_init, "qemu_init");
@@ -809,9 +842,19 @@ API int cyd_start(const cyd_config_t *cfg, const uint8_t *input_defaults, int ar
 
     args.argc = argc;
     args.argv = argv;
+#ifdef _WIN32
     HANDLE h = CreateThread(NULL, 64 * 1024 * 1024, qemu_thread, &args, 0, NULL);
     if (!h) { snprintf(g_error, sizeof g_error, "CreateThread failed"); return -5; }
     CloseHandle(h);
+#else
+    pthread_t thread;
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr)) return -5;
+    int failed=pthread_attr_setstacksize(&attr,64*1024*1024) || pthread_create(&thread,&attr,qemu_thread,&args);
+    pthread_attr_destroy(&attr);
+    if (failed) { snprintf(g_error,sizeof g_error,"pthread_create failed"); return -5; }
+    pthread_detach(thread);
+#endif
     return 0;
 }
 

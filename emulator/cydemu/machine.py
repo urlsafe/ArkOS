@@ -10,12 +10,29 @@ from __future__ import annotations
 
 import ctypes as C
 import os
+import platform
+import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QEMU_DIR = ROOT / "vendor" / "qemu"
-CORE_DLL = ROOT / "core" / "cyd_core.dll"
+SUFFIX = {'win32':'.dll', 'darwin':'.dylib'}.get(sys.platform,'.so')
+CORE_DLL = ROOT / 'core' / ('cyd_core'+SUFFIX)
+QEMU_LIB = QEMU_DIR / ('libqemu-xtensa'+SUFFIX)
+
+
+def qemu_requirement():
+    """Return a diagnostic before trying an incompatible upstream macOS binary."""
+    if not QEMU_LIB.is_file():
+        return 'PICSimLab QEMU not installed'
+    if sys.platform=='darwin' and (QEMU_DIR/'NATIVE-SOURCE.txt').is_file():
+        if platform.machine().lower() not in ('arm64','aarch64'):
+            return 'PICSimLab QEMU requires Apple Silicon'
+        version = platform.mac_ver()[0].split('.')[0]
+        if not version.isdigit() or int(version)<26:
+            return 'PICSimLab QEMU requires macOS 26 or newer'
+    return ''
 
 NGPIO = 40
 EV_TOUCH, EV_PIN, EV_ADC, EV_RESET = 1, 2, 3, 4
@@ -66,12 +83,14 @@ class State(C.Structure):
 
 class Machine:
     def __init__(self, board: dict, flash_path: Path, efuse_path: Path, icount_shift: int | None = 3,
-                 wifi: bool = False, extra_args: list[str] | None = None):
+                  wifi: bool = False, extra_args: list[str] | None = None):
+        if reason := qemu_requirement():
+            raise RuntimeError(reason)
         self.board = board
         self.pins = board["pins"]
         self.panel = board["panel"]
-        self._dll_directory = os.add_dll_directory(str(QEMU_DIR))
-        self._qemu = C.CDLL(str(QEMU_DIR / "libqemu-xtensa.dll"))
+        if os.name == 'nt': self._dll_directory = os.add_dll_directory(str(QEMU_DIR))
+        self._qemu = C.CDLL(str(QEMU_LIB), mode=C.RTLD_GLOBAL)
         self._core = C.CDLL(str(CORE_DLL))
         c = self._core
         c.cyd_error.restype = C.c_char_p

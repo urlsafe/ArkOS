@@ -22,6 +22,8 @@ def synthetic(board, edition):
         data[start+3] = (size.bit_length()-1) << 4
         data[start+12] = 9 if chip == 'ESP32-S3' else 0
     data[0x8000:0x8002] = b'\xaa\x50'
+    marker=f'ArkOS-board:{board};'.encode()
+    data[0x11000:0x11000+len(marker)]=marker
     data.extend(f'{catalog.VERSION}\0ArkOS-{edition}\0ArkOS-target:{board};'.encode())
     if edition != 'Minimal':
         data.extend(b'SYA:BEACON ArkOS/1')
@@ -41,6 +43,8 @@ class Downloads(unittest.TestCase):
                 (cls.server/catalog.filename(board, edition, True)).write_bytes(data[0x10000:])
         (cls.server/catalog.STUDIO).write_bytes(b'PK'+bytes(1000000))
         (cls.server/catalog.SYA).write_bytes(b'MZ'+bytes(1000000))
+        for name in catalog.UNIX_STUDIO.values():
+            (cls.server/name).write_bytes(b'\x1f\x8b'+bytes(1000000))
         (cls.server/'catalog.json').write_bytes(catalog.create(cls.server))
 
     def setUp(self):
@@ -62,22 +66,22 @@ class Downloads(unittest.TestCase):
     def test_download_cache_repair_offline_and_optional_tools(self):
         with patch('downloads.urlopen', side_effect=self.response) as request:
             self.library.sync()
-            self.assertEqual(len(list(self.folder.glob('*.bin'))), 40)
-            self.assertEqual(request.call_count, 41)
+            self.assertEqual(len(list(self.folder.glob('*.bin'))), len(catalog.IMAGES))
+            self.assertEqual(request.call_count, len(catalog.IMAGES)+1)
             self.assertFalse(any((self.folder/name).exists() for name in catalog.TOOLS))
             self.library.sync()
-            self.assertEqual(request.call_count, 42)
+            self.assertEqual(request.call_count, len(catalog.IMAGES)+2)
             path = self.folder/catalog.IMAGES[0]
             path.write_bytes(b'X'+path.read_bytes()[1:])
             with self.assertRaises(ValueError):
                 self.library.image('ili9341', 'Installer')
             self.library.sync()
-            self.assertEqual(request.call_count, 44)
-            for name in catalog.TOOLS:
+            self.assertEqual(request.call_count, len(catalog.IMAGES)+4)
+            for name in (*catalog.TOOLS, *catalog.UNIX_STUDIO.values()):
                 self.library.tool(name, self.folder/name)
                 self.assertEqual((self.folder/name).read_bytes(), (self.server/name).read_bytes())
         with patch('downloads.urlopen', side_effect=OSError('offline')):
-            self.assertIn('без сети', self.library.sync())
+            self.assertRegex(self.library.sync(), 'без сети|offline')
 
     def test_reject_bad_catalog(self):
         source = json.loads((self.server/'catalog.json').read_bytes())
@@ -111,11 +115,46 @@ class Downloads(unittest.TestCase):
             catalog.filename('sticks3', 'Aurora')
         for app in (True, False):
             files[catalog.filename('stickc-plus2', 'Installer', app)] = files[catalog.filename('sticks3', 'Installer', app)]
-        with self.assertRaisesRegex(ValueError, 'ESP header'):
+        with self.assertRaisesRegex(ValueError, 'ESP header|заголовок ESP'):
             catalog.check_image(data, 'stickc-plus2', 'Installer', files)
 
 
 class Flash(unittest.TestCase):
+    def test_card_reader(self):
+        from card import backup_card, restore_card
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            src, dst = root/'source', root/'destination'
+            dst.mkdir()
+            record = Path('ArkOS/0123456789abcdef/arkapps/app0.bin')
+            (src/record).parent.mkdir(parents=True)
+            (src/record).write_bytes(b'a'*64)
+            _, copy = backup_card(src, root/'backups')
+            manifest = copy/'microSD.json'
+            with self.assertRaises(FileExistsError): restore_card(manifest, src)
+            (copy/record).write_bytes(b'x')
+            with self.assertRaises(ValueError): restore_card(manifest, dst)
+            self.assertFalse((dst/'ArkOS').exists())
+            (copy/record).write_bytes(b'a'*64)
+            restore_card(manifest, dst)
+            self.assertEqual((dst/record).read_bytes(), (src/record).read_bytes())
+            (src/'ArkOS/unrelated').write_bytes(b'private')
+            with self.assertRaises(ValueError): backup_card(src, root/'backups')
+
+    def test_preserve_card_keys_only_on_compatible_reinstall(self):
+        from flash import segments
+        import struct
+        image = bytearray(synthetic('ili9341','Installer'))
+        struct.pack_into('<HBBII16s', image, 0x8000, 0x50aa, 1, 2, 0x9000, 0x5000, b'nvs')
+        image[0x9000:0xe000] = b'\xff'*0x5000
+        image[0x10100:0x10100] = b'ArkOS-board:ili9341;'
+        previous = bytearray(image)
+        previous[0x9000:0xe000] = b'k'*0x5000
+        self.assertEqual(segments('ili9341', image, previous), [(0,image[:0x9000]),(0xe000,image[0xe000:])])
+        self.assertEqual(segments('st7789', image, previous), [(0,image)])
+        previous[0x8020] ^= 1
+        self.assertEqual(segments('ili9341', image, previous), [(0,image)])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -127,6 +166,7 @@ class Flash(unittest.TestCase):
         self.addCleanup(esp.stop)
         self.rom = self.esp.detect_chip.return_value.__enter__.return_value
         self.rom.CHIP_NAME = 'ESP32'
+        self.rom.read_mac.return_value = (2,1,2,3,4,5)
         self.rom.secure_download_mode = False
         self.rom.get_secure_boot_enabled.return_value = False
         self.rom.get_flash_encryption_enabled.return_value = False
@@ -166,6 +206,31 @@ class Flash(unittest.TestCase):
             with self.assertRaises(ValueError): self.flash()
         self.esp.read_flash.assert_not_called()
         self.esp.write_flash.assert_not_called()
+
+    def test_restore_and_detect(self):
+        import flash
+        import struct
+        data = bytearray(4<<20)
+        struct.pack_into('<HBBII16s', data, 0x8000, 0x50aa, 1, 2, 0x9000, 0x5000, b'nvs')
+        self.esp.read_flash.return_value = bytes(data)
+        _, saved = self.flash()
+        self.assertEqual((saved.with_suffix('.files')/'nvs.bin').stat().st_size, 0x5000)
+        self.esp.write_flash.reset_mock()
+        self.rom.read_mac.return_value = (2,9,2,3,4,5)
+        args = (self.library, saved, '/dev/cu.usbmodem1', 115200, self.folder)
+        with self.assertRaises(ValueError): flash.restore(*args)
+        self.esp.write_flash.assert_not_called()
+        self.rom.read_mac.return_value = (2,1,2,3,4,5)
+        _, second = flash.restore(*args)
+        self.assertNotEqual(saved, second)
+        self.assertEqual(self.esp.write_flash.call_args.args[1], [(0, bytes(data))])
+        data[-1] = 1
+        saved.write_bytes(data)
+        with self.assertRaises(ValueError): flash.restore(*args)
+        self.assertEqual(self.esp.write_flash.call_count, 1)
+        self.assertIsNone(flash.detect('/dev/ttyUSB0')[-1])
+        self.esp.read_flash.return_value = b'ArkOS-board:st7789;'
+        self.assertEqual(flash.detect('/dev/ttyACM2')[-1], 'st7789')
 
     def test_backup_or_verify_failure(self):
         with patch('flash.backup', side_effect=OSError('disk full')):

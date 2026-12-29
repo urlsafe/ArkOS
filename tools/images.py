@@ -18,7 +18,9 @@ def target(config, env):
     panel = 'st7789' if '-DARKOS_PANEL_ST7789=1' in flags else 'ili9341'
     board = 'e32r28t-' if '-DARKOS_E32R28T=1' in flags else ''
     suffix = board + panel
-    if '-DARKOS_STICK=1' in flags:
+    if any(flag in flags for flag in ['-DARKOS_CARDPUTER','-DARKOS_BUTTON_BOARD','-DARKOS_STICK_PLUS','-DARKOS_PLUS2_SD']):
+        suffix = env.removeprefix('arkos_').replace('_','-')
+    elif '-DARKOS_STICK=1' in flags:
         suffix = 'sticks3' if chip == 'esp32s3' else 'stickc-plus2'
     elif chip == 'esp32s3':
         suffix = 's3-16mb-' + panel

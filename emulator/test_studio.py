@@ -21,7 +21,7 @@ def exercise(root, gui, out):
             root.update()
             if gui.closed:
                 raise RuntimeError('Test window was closed')
-            if time.monotonic() >= deadline or 'Ошибка запуска' in gui.power['text']:
+            if time.monotonic() >= deadline or gui.power['text'].startswith(('Ошибка запуска','Startup failed')):
                 raise RuntimeError(f'{label}: {gui.status}\n{log()}')
             time.sleep(.009)
         print(label, gui.status['virtual_ms'], gui.status['touch'], flush=True)
@@ -76,7 +76,7 @@ def exercise(root, gui, out):
     tap(160, 170, short=True)
     assert 26 <= gui.status['touch']['hold_ms'] <= 30
     tap(155,181)  # Hidden network keyboard
-    gui.switch('Сенсор')
+    gui.switch('sensor')
     gui.noise.delete(0, 'end')
     gui.noise.insert(0, '24')
     gui.apply_sensor()

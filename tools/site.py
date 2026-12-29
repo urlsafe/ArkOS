@@ -1,4 +1,4 @@
-"""Build the English GitHub Pages site from the same Markdown as the release."""
+"""Build both language editions of GitHub Pages from the packaged Markdown."""
 from html import escape, unescape
 from pathlib import Path
 import json
@@ -7,6 +7,7 @@ import shutil
 import sys
 import hashlib
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from markdown import Markdown
@@ -23,6 +24,7 @@ OUT = ROOT/'.pio/site'
 REPO = 'https://github.com/urlsafe/ArkOS'
 PAGES = {
     'README.md': ('overview.html', 'Getting started'),
+    'docs/START.md': ('start.html', 'First steps with EasyWave'),
     'docs/BININSTALLER.md': ('bininstaller.html', 'BinInstaller'),
     'docs/INSTALLER.md': ('packages.html', 'Installer & .adesk'),
     'docs/APPS.md': ('apps.html', 'ArkStore & .apa'),
@@ -35,6 +37,27 @@ PAGES = {
     'docs/TESTING.md': ('testing.html', 'Testing & release'),
 }
 
+RU_TITLES = {
+    'start.html': 'Первые шаги в EasyWave',
+    'overview.html': 'С чего начать', 'bininstaller.html': 'BinInstaller',
+    'packages.html': 'Installer и .adesk', 'apps.html': 'ArkStore и .apa',
+    'sya.html': 'SYA! и восстановление', 'hardware.html': 'Платы и прошивка',
+    'studio.html': 'CYD Studio', 'desktop.html': 'Свой рабочий стол',
+    'architecture.html': 'Архитектура', 'api.html': 'Справочник API', 'testing.html': 'Тестирование и выпуск',
+}
+RU_SOURCES = {key: 'docs/ru/'+Path(key).name for key in PAGES}
+RU_SOURCES.update({'README.md':'README.ru.md', 'emulator/README.md':'docs/ru/STUDIO.md'})
+SOURCES = {**PAGES, **{ru: PAGES[key] for key,ru in RU_SOURCES.items()}}
+
+
+def localized(filename, lang):
+    return filename.replace('.html','.ru.html') if lang=='ru' else filename
+
+
+def template(name, lang):
+    text=(ASSETS/name).read_text(encoding='utf8')
+    return re.sub(r'\[\[(.*?)\|(.*?)\]\]', lambda m:m[2 if lang=='ru' else 1], text)
+
 
 def bininstaller():
     dist = ROOT/'dist'
@@ -46,9 +69,27 @@ def bininstaller():
     (OUT/'BinInstaller-SHA256.txt').write_text(hashlib.sha256(data).hexdigest()+'  '+exe.name+'\n', encoding='ascii')
     folder = OUT/catalog.DIRECTORY
     folder.mkdir(parents=True)
+    for name in catalog.UNIX:
+        if (dist/name).is_file() or '--require-unix' in sys.argv:
+            shutil.copyfile(dist/name, folder/name)
     for name in catalog.IMAGES + catalog.TOOLS:
         shutil.copyfile(dist/name, folder/name)
-    (folder/'catalog.json').write_bytes(catalog.create(folder))
+    raw = catalog.create(folder)
+    (folder/'catalog.json').write_bytes(raw)
+    files = catalog.parse(raw)
+    (folder/'SHA256SUMS.txt').write_text(''.join(f"{meta['sha256']}  {name}\n" for name,meta in files.items()),encoding='ascii',newline='\n')
+    headers = (ROOT/'lib/ArkOS/src/Target.h').read_text('ascii')
+    revision = int(re.search(r'^#define ARKOS_BUILD (\d+)$', headers, re.M)[1])
+    updates = OUT/'updates'
+    updates.mkdir()
+    for board, (_, _, mb) in BOARDS.items():
+        for edition in catalog.editions(board):
+            name = catalog.filename(board, edition, True)
+            if f'ArkOS-target:{board};'.encode() not in (folder/name).read_bytes(): continue
+            key = name[:-4]
+            item = files[name]
+            (updates/(key+'.txt')).write_text(f"{key} {revision} {VERSION} {item['bytes']} {item['sha256']}\n", encoding='ascii', newline='\n')
+            shutil.copyfile(folder/name, updates/name)
     print(f'BinInstaller: {len(catalog.IMAGES)} images and {len(catalog.TOOLS)} optional Windows downloads.')
 
 
@@ -60,6 +101,8 @@ def validate_image(data, name, chip, mb):
             raise ValueError(f'{name}: incompatible image header')
     if any(marker not in data for marker in (b'ArkOS-Installer', VERSION.encode()+b'\0',
             (ROOT/'desktops/minimalaurora.adesk').read_bytes()+b'\0',
+            (ROOT/'desktops/easywave.adesk').read_bytes()+b'\0',
+            ('ArkOS-board:'+name.removeprefix('ArkOS-Installer-').removesuffix('.bin')+';').encode(),
             b'https://urlsafe.github.io/ArkOS/apps/', b'https://urlsafe.github.io/ArkOS/desktops/v3/',
             b'SYA:BEACON ArkOS/1', b'[RunRun]', b'[ZsaSH]')):
         raise ValueError(f'Stale firmware: {name}')
@@ -92,20 +135,26 @@ def distribution():
         manifest = {'name':f'ArkOS · {name}', 'version':VERSION, 'new_install_prompt_erase':False,
                     'builds':[{'chipFamily':chip,'parts':[{'path':image.name,'offset':0}]}]}
         (folder/f'{suffix}.json').write_text(json.dumps(manifest),encoding='ascii')
-        options.append(f'<option value="{suffix}" data-sha="{hashlib.sha256(data).hexdigest()}">{escape(name)} · {mb} MB</option>')
+        label = escape(name) + (' · Experimental' if suffix in catalog.EXPERIMENTAL else '')
+        options.append(f'<option value="{suffix}" data-sha="{hashlib.sha256(data).hexdigest()}">{label} · {mb} MB</option>')
     print(f'Prepared {len(options)} Web Serial manifests and full images.')
-    install=(ASSETS/'install.html').read_text(encoding='utf8').format(boards=''.join(options), version=VERSION)
-    page('install.html','Install ArkOS',install,home=True)
-    shop=(ASSETS/'shop.html').read_text(encoding='utf8').format(public=desks.PUBLIC)
-    page('shop.html','Desktop shop',shop,home=True)
+    for lang in ('en','ru'):
+        boards=''.join(options)
+        if lang=='ru':
+            boards=boards.replace('external SPI','внешний SPI').replace(' MB</option>', ' МБ</option>').replace('Experimental','Экспериментально')
+        install=template('install.html',lang).format(boards=boards, version=VERSION, script=asset_url('install.js'))
+        page('install.html','Установка ArkOS' if lang=='ru' else 'Install ArkOS',install,lang,home=True)
+        shop=template('shop.html',lang).format(public=desks.PUBLIC, script=asset_url('shop.js'))
+        page('shop.html','Магазин оболочек' if lang=='ru' else 'Desktop shop',shop,lang,home=True)
 
 
 def rewrite(match, source):
     attr, ref = match.groups()
     ref = ref.replace('https://raw.githubusercontent.com/urlsafe/ArkOS/main/docs/screenshots/',
                       '../docs/screenshots/')
-    if ref.startswith('https://urlsafe.github.io/ArkOS/apps/'):
-        return f'{attr}="{ref.removeprefix("https://urlsafe.github.io/ArkOS/")}"'
+    if re.match(r'https://urlsafe\.github\.io/ArkOS/(apps/|[a-z]+(?:\.ru)?\.html|$)',ref):
+        ref=ref.removeprefix('https://urlsafe.github.io/ArkOS/') or 'index.html'
+        return f'{attr}="{ref.replace(".ru.html", ".html")}"'
     url = urlsplit(ref)
     if url.scheme or not url.path:
         return match.group()
@@ -113,8 +162,8 @@ def rewrite(match, source):
     if not path.exists():
         raise ValueError(f'{source.name}: missing {ref}')
     key = path.relative_to(ROOT).as_posix()
-    if key in PAGES:
-        target = PAGES[key][0]
+    if key in SOURCES:
+        target = SOURCES[key][0]
     elif key.startswith('docs/screenshots/'):
         target = key[5:]
     else:
@@ -147,48 +196,77 @@ def asset_url(name):
     return f'{name}?v={digest}'
 
 
-def page(filename, title, body, home=False):
+def page(filename, title, body, lang, home=False):
+    ru = lang=='ru'
     menu = '' if home else ('<button class="menu" aria-expanded="false" aria-controls="chapters" '
-                            'type="button">Menu</button>')
-    template = (ASSETS/'page.html').read_text(encoding='utf8')
+                            f'type="button">{"Меню" if ru else "Menu"}</button>')
     page_title = (f'AArkDevelopers · {title}' if filename == 'index.html' else f'{title} · AArkDevelopers')
-    html = template.format(title=escape(title), page_title=escape(page_title), body=body, repo=REPO, version=VERSION,
-                           logo=asset_url('ark.svg'), stylesheet=asset_url('style.css'),
-                           menu=menu, page_class='landing' if home else 'reading')
-    (OUT/filename).write_text(html, encoding='utf8')
+    html = template('page.html',lang).format(title=escape(title), page_title=escape(page_title), body=body,
+        repo=REPO, version=VERSION, logo=asset_url('ark.svg'), stylesheet=asset_url('style.css'),
+        menu=menu, page_class='landing' if home else 'reading', lang=lang,
+        language_script=asset_url('language.js'), site_script=asset_url('site.js'),
+        search='search.ru.js' if ru else 'search.js', english=filename, russian=localized(filename,'ru'))
+    # Assets and USB manifests stay shared; only internal page links change.
+    if ru:
+        html=re.sub(r'href="([a-z]+)\.html(?=["#])',r'href="\1.ru.html',html)
+    (OUT/localized(filename,lang)).write_text(html, encoding='utf8')
 
 
-def render(key, search):
-    source = ROOT/key
+def render(key, search, lang, anchors=None):
+    ru=lang=='ru'
+    source = ROOT/(RU_SOURCES[key] if ru else key)
     filename, title = PAGES[key]
+    if ru:
+        title=RU_TITLES[filename]
+    toc_options={'permalink':'#', 'permalink_title':'Ссылка на раздел' if ru else 'Permanent link'}
+    if anchors:
+        # Both editions use the existing English anchors so deep links survive language changes.
+        ids=iter(anchors)
+        toc_options['slugify']=lambda text,sep:next(ids)
     md = Markdown(extensions=['tables', 'fenced_code', 'codehilite', 'toc', 'sane_lists'],
-                  extension_configs={'codehilite': {'guess_lang': False}, 'toc': {'permalink': '#'}})
+                  extension_configs={'codehilite': {'guess_lang': False}, 'toc': toc_options})
     content = md.convert(source.read_text(encoding='utf8'))
     content = re.sub(r'(href|src)="([^"]*)"',lambda m: rewrite(m,source),content)
     content = content.replace('<table>', '<div class="table"><table>').replace('</table>', '</table></div>')
     sections = md.toc_tokens[0]['children']
+    headings=[md.toc_tokens[0]['id'],*(h['id'] for h in sections)]
+    if anchors and headings!=anchors:
+        raise ValueError(f'{source.name}: match the original section order and count')
     toc = ''.join(f'<a href="#{h["id"]}">{h["name"]}</a>' for h in sections)
     for section in re.split(r'(?=<h[12] id=)', content):
         heading = re.match(r'<h[12] id="([^"]+)">(.*?)<a ',section)
         if heading:
             text = unescape(re.sub('<[^>]+>', ' ',section))
-            search.append([title,unescape(heading[2]),filename+'#'+heading[1],' '.join(text.split()).lower()])
+            search.append([title,unescape(heading[2]),localized(filename,lang)+'#'+heading[1],' '.join(text.split()).lower()])
     nav = ''.join(f'<a href="{url}"'+(' aria-current="page"' if url==filename else '')+
-                  f'>{escape(name)}</a>' for url,name in PAGES.values())
+                  f'>{escape(RU_TITLES[url] if ru else name)}</a>' for url,name in PAGES.values())
     if key == 'README.md':
         content = content[content.index('<blockquote>'):]
-        content = '<h1 id="'+md.toc_tokens[0]['id']+'">Getting started</h1>'+content
-    template = (ASSETS/'guide.html').read_text(encoding='utf8')
-    page(filename, title, template.format(nav=nav, toc=toc, content=content, repo=REPO, source=key))
+        content = '<h1 id="'+md.toc_tokens[0]['id']+'">'+title+'</h1>'+content
+    guide=template('guide.html',lang).format(nav=nav,toc=toc,content=content,repo=REPO,source=source.relative_to(ROOT).as_posix())
+    page(filename,title,guide,lang)
+    return headings
 
 
 def check():
     for page in OUT.glob('*.html'):
         html = page.read_text(encoding='utf8')
+        lang='ru' if page.name.endswith('.ru.html') else 'en'
+        original=page.name.replace('.ru.html','.html')
+        if f'<html lang="{lang}">' not in html or '[[' in html:
+            raise ValueError(f'{page.name}: incomplete translation')
+        if ('Рекомендуем использовать microsd минимум на 512 мб для приложений и других хранящихся данных' if lang=='ru' else 'microSD card of at least 512 MB') not in html:
+            raise ValueError(f'{page.name}: missing microSD notice')
+        for target in ('en','ru'):
+            link=localized(original,target)+'?lang='+target
+            if f'href="{link}" lang="{target}"' not in html:
+                raise ValueError(f'{page.name}: missing language switch to {target}')
         for ref in re.findall(r'(?:src|href)="([^"]+)"',html):
             url=urlsplit(ref)
             if url.scheme:
                 continue
+            if url.path.endswith('.html') and not url.query and url.path.endswith('.ru.html')!=(lang=='ru'):
+                raise ValueError(f'{page.name}: language changed at {ref}')
             path = OUT/url.path if url.path else page
             if not path.is_file() or (url.fragment and f'id="{url.fragment}"' not in path.read_text(encoding='utf8')):
                 raise ValueError(f'{page.name}: broken link {ref}')
@@ -197,11 +275,29 @@ def check():
 def verify_published(base='https://urlsafe.github.io/ArkOS/'):
     """Check the device URLs against the local site and the web installer's own digests."""
     def get(path, limit):
-        with urlopen(base+path, timeout=30) as response:
-            data = response.read(limit+1)
-            if response.status!=200 or response.url!=base+path or len(data)>limit:
-                raise ValueError(f'Unexpected response: {path}')
-            return data
+        for attempt in range(3):
+            try:
+                with urlopen(base+path, timeout=45) as response:
+                    data = response.read(limit+1)
+                    if response.status!=200 or response.url!=base+path or len(data)>limit:
+                        raise ValueError(f'Unexpected response: {path}')
+                    return data
+            except HTTPError as error:
+                error.close()
+                if attempt==2 or error.code not in (502,503,504):
+                    raise
+                print(f'{path}: HTTP {error.code}, retrying', flush=True)
+
+    for lang in ('en','ru'):
+        for name in ('index.html','overview.html','install.html','shop.html'):
+            filename=localized(name,lang)
+            page=get(filename, 256*1024).decode('utf8')
+            if f'<html lang="{lang}">' not in page or 'class="wrap languages"' not in page:
+                raise ValueError(f'Missing {lang} interface: {filename}')
+        index='search.ru.js' if lang=='ru' else 'search.js'
+        if get(index, 2<<20).decode('utf8').replace('\r\n','\n')!=(OUT/index).read_text('utf8'):
+            raise ValueError(f'Outdated search index: {index}')
+        print(f'{lang}: pages and search index verified')
 
     for directory, ext in [('apps', '.apa'), ('desktops/v3', '.adesk'), ('desktops', '.adesk')]:
         index = directory+'/catalog.json'
@@ -258,23 +354,26 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
-    for name in ['style.css','site.js','ark.svg','shop.js','install.js']:
+    for name in ['style.css','site.js','language.js','ark.svg','shop.js','install.js']:
         shutil.copy2(ASSETS/name, OUT/name)
     for name in ['Poppins-SemiBold.ttf','Poppins-OFL.txt']:
         shutil.copy2(ROOT/'tools/fonts'/name, OUT/name)
     shutil.copytree(ROOT/'docs/screenshots',OUT/'screenshots')
     css=HtmlFormatter(style='github-dark').get_style_defs('.codehilite')
     (OUT/'syntax.css').write_text(css, encoding='utf8')
-    search=[]
-    home = (ASSETS/'hero.html').read_text(encoding='utf8')
-    body = home.format(**wordmark(), version=VERSION, release=REPO+'/releases')
-    page('index.html', 'ArkOS & CYD Studio', body, home=True)
     distribution()
-    for key in PAGES:
-        render(key,search)
-    (OUT/'search.js').write_text('const sections = '+json.dumps(search)+';',encoding='utf8')
+    anchors={}
+    for lang in ('en','ru'):
+        search=[]
+        body = template('hero.html',lang).format(**wordmark(), version=VERSION, release=REPO+'/releases')
+        page('index.html', 'ArkOS и CYD Studio' if lang=='ru' else 'ArkOS & CYD Studio', body,lang,home=True)
+        for key in PAGES:
+            anchors[key]=render(key,search,lang,anchors.get(key))
+        index='search.ru.js' if lang=='ru' else 'search.js'
+        (OUT/index).write_text('const sections = '+json.dumps(search,ensure_ascii=False)+';',encoding='utf8')
+        print(f'{lang}: {len(PAGES)+3} pages, {len(search)} searchable headings.')
     check()
-    print(f'Built {len(PAGES)+3} pages, {len(search)} searchable headings. Local links verified.')
+    print('Local links verified.')
 
 
 if __name__=='__main__':

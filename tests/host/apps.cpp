@@ -4,6 +4,7 @@
 #include <esp_http_client.h>
 #include <ArkKeyboard.h>
 #include <set>
+#include <Preferences.h>
 using namespace Ark;
 void ArkTouch::begin() {}
 TouchEvent ArkTouch::poll(int16_t&,int16_t&) {return TouchEvent::None;}
@@ -68,5 +69,13 @@ int main() {
     tap(16,88); next(); tap(16,88); home(); open();
     assert(field()=="Network name"); tap(48,88); next(); assert(field()=="Blank for open Wi-Fi");
     next(); assert(WiFi.network=="w" && WiFi.password.empty());
-    puts("PASS: 100 SSID/password round trips, 95 ASCII characters, limits, clearing secrets, weather and UTC offset in MA");
+    home(); tap(298,222); tap(222,145); tap(75,65);
+    const auto look=savedUI["look"]; assert(look.size()==3 && !russian());
+    tap(245,65); assert(russian() && savedUI["look"]==look);
+    loadLanguage(); assert(russian() && strcmp(os.weather.conditions(),"Снег")==0);
+    assert(Text::columns("Ёж + ёж")==7 && Text::bytes("Юля",2)==4);
+    flashFull=true; tap(245,65); assert(russian()); flashFull=false;
+    tap(245,65); assert(!russian() && d.at(14,20)=="Appearance");
+    savedUI["lang"]="broken"; loadLanguage(); assert(!russian());
+    puts("PASS: Wi-Fi, weather, UTC offset, ENG/RUS persistence and failed saves");
 }

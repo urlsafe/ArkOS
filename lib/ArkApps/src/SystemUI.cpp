@@ -1,5 +1,5 @@
 #include "SystemUI.h"
-#include <Preferences.h>
+#include <Storage.h>
 #ifndef ARKOS_STICK
 #include "Controls.h"
 #endif
@@ -26,26 +26,26 @@ void Notifications::draw() {
     char clock[8], weather[48];
     os.clock.timeStr(clock,sizeof clock);
     os.weather.summary(weather,sizeof weather);
-    const char* net = os.wifi.connected() ? "Wi-Fi connected" :
-                      os.wifi.state() == WifiState::Connecting ? "Wi-Fi connecting" : "Wi-Fi offline";
-    const char* bt = os.bluetooth.connected() ? "Bluetooth connected" :
-                     os.bluetooth.enabled() ? "Bluetooth listening" : "Bluetooth off";
+    const char* net = os.wifi.connected() ? Ark::tr("Wi-Fi connected","Wi-Fi подключён") :
+                      os.wifi.state() == WifiState::Connecting ? Ark::tr("Wi-Fi connecting","Подключение к Wi-Fi") : Ark::tr("Wi-Fi offline","Нет связи с Wi-Fi");
+    const char* bt = os.bluetooth.connected() ? Ark::tr("Bluetooth connected","Bluetooth подключён") :
+                     os.bluetooth.enabled() ? Ark::tr("Bluetooth listening","Bluetooth: ожидание") : Ark::tr("Bluetooth off","Bluetooth выключен");
 #ifdef ARKOS_STICK
     auto& d=os.display;
     d.fillScreen(0x0884);
     d.setTextSize(1); d.setTextColor(0xffff);
-    d.drawString("Notifications",8,8); d.drawString(clock,199,8);
-    d.drawString(net,8,36); d.drawString(bt,8,55); d.drawString(weather,8,74);
-    d.drawString("A: close   Hold A: back",8,118);
+    Text::draw(tr("Notifications","Уведомления"),8,8,0xffff); d.drawString(clock,199,8);
+    Text::draw(net,8,36,0xffff); Text::draw(bt,8,55,0xffff); Text::draw(weather,8,74,0xffff);
+    Text::draw(tr("A: close   Hold A: back","A: закрыть   Удерживать A: назад"),8,118,0xffff);
 #else
     os.display.fillRect(0,204,320,36,Background);
-    header("Notifications");
+    header(Ark::tr("Notifications","Уведомления"));
     label(clock,16,68,Mint,Background,ML_DATUM,4);
     os.display.fillRoundRect(10,89,300,102,10,Card);
     label(net,24,108,White,Card,ML_DATUM);
     label(bt,24,139,White,Card,ML_DATUM);
     label(weather,24,170,White,Card,ML_DATUM);
-    label("Swipe up to close",160,221,Muted);
+    label(Ark::tr("Swipe up to close","Смахните вверх, чтобы закрыть"),160,221,Muted);
 #endif
 }
 
@@ -53,7 +53,7 @@ PreferencesUI& appearance() { static PreferencesUI ui; return ui; }
 
 void PreferencesUI::load() {
     *this = PreferencesUI{};
-    Preferences nv;
+    Ark::Records nv;
     uint8_t data[3]{};
     if (nv.begin("arkui",true,nullptr)) {
         if (nv.getBytesLength("look") == sizeof data && nv.getBytes("look",data,sizeof data) == sizeof data &&
@@ -66,7 +66,7 @@ void PreferencesUI::load() {
 }
 
 bool PreferencesUI::save() const {
-    Preferences nv;
+    Ark::Records nv;
     const uint8_t data[]={theme,light,uint8_t(widgets)};
     if (!nv.begin("arkui",false,nullptr)) return false;
     const bool ok=nv.putBytes("look",data,sizeof data)==sizeof data;

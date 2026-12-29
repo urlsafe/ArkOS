@@ -1,6 +1,12 @@
 # ArkStore and Lua apps
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 An `.apa` (ArkPackageApps) file contains one Lua application. A desktop (`.adesk`) draws Home and opens apps. ArkStore installs apps; Desktop shop switches desktops. The two catalogs and their storage slots are separate. This guide covers 0.5.0-dev. Devices on 0.4.0 need a firmware upgrade first.
+
+ArkStore asks for confirmation before installing or updating. Check the author and digest prefix. SHA-256 can detect a changed transfer but cannot authenticate the publisher. Cancel is selected by default. An app can draw a fake prompt and observe input while active. Never enter credentials in third-party apps.
 
 ## Install and use Calculator
 

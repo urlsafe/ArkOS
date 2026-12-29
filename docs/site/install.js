@@ -15,7 +15,7 @@ function choose() {
   const id = board.value;
   document.querySelector('#chosen').hidden = !id;
   hint.innerHTML = initial;
-  if (id === 's3-16mb-ili9341') hint.innerHTML = 'Requires the <a href="hardware.html">external ILI9341 and XPT2046 wiring</a>. Integrated S3 displays may be incompatible.';
+  if (id === 's3-16mb-ili9341') hint.innerHTML = tr('Requires the <a href="hardware.html">external ILI9341 and XPT2046 wiring</a>. Integrated S3 displays may be incompatible.', 'Нужны <a href="hardware.ru.html">внешние ILI9341 и XPT2046</a>. Встроенные дисплеи S3 могут быть несовместимы.');
   if (id) {
     action.setAttribute('manifest', `firmware/${id}.json`);
     document.querySelector('#binary').href = `firmware/ArkOS-Installer-${id}.bin`;
@@ -28,7 +28,7 @@ confirm.onchange = update;
 choose();
 if (board.options.length < 2) {
   board.disabled = true;
-  state.textContent = 'This documentation build has no firmware. Run tools/images.py before building the site.';
+  state.textContent = tr('This documentation build has no firmware. Run tools/images.py before building the site.', 'В этой сборке сайта нет прошивок. Запустите tools/images.py перед сборкой сайта.');
 } else {
   try {
     await import('https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module');
@@ -36,6 +36,6 @@ if (board.options.length < 2) {
     available = true;
     update();
   } catch {
-    state.textContent = 'The USB installer could not load. Download the full .bin and flash it at 0x0.';
+    state.textContent = tr('The USB installer could not load. Download the full .bin and flash it at 0x0.', 'Не удалось загрузить USB-установщик. Скачайте полный .bin и запишите его по адресу 0x0.');
   }
 }

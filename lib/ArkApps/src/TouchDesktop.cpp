@@ -15,48 +15,57 @@ const char* const names[] = {"Boot", "Home", "Apps", "Settings", "Wi-Fi", "Bluet
 constexpr uint16_t accents[] = {Mint, Blue, Amber, 0xe47c};
 }
 
-const char* TouchDesktop::title() const { return names[int(_screen)]; }
+const char* TouchDesktop::title() const {
+    static const char* const ru[]={"Загрузка","Главная","Приложения","Настройки","Wi-Fi","Bluetooth","Динамик",
+                                  "Микрофон","Время и погода","О системе","Оформление"};
+    return (russian()?ru:names)[int(_screen)];
+}
 
 void TouchDesktop::drawSettings(int changed) {
-    if (changed < 0) header("Settings");
+    if (changed < 0) {
+        header(Ark::tr("Settings","Настройки"));
+        button(160,2,112,36,Ark::tr("Tools","Сервис"),true);
+    }
     auto& d = os.display;
-    char volume[16];
-    snprintf(volume,sizeof volume,"Volume  %u%%",os.audio.volume());
-    const char* const status[] = {os.wifi.connected()? "Connected" :
-        os.wifi.state()==WifiState::Connecting ? "Connecting" : "Offline",
-        os.bluetooth.connected()? "Connected" : os.bluetooth.enabled()?"Listening":"Off", volume,
-        os.audio.listening()?"Active":"Off"};
+    char volume[32];
+    snprintf(volume,sizeof volume,Ark::tr("Volume  %u%%","Громкость %u%%"),os.audio.volume());
+    const char* const status[] = {os.wifi.connected()? Ark::tr("Connected","Подключено") :
+        os.wifi.state()==WifiState::Connecting ? Ark::tr("Connecting","Подключение") : Ark::tr("Offline","Без сети"),
+        os.bluetooth.connected()? Ark::tr("Connected","Подключено") : os.bluetooth.enabled()?Ark::tr("Listening","Ожидание"):Ark::tr("Off","Выкл."), volume,
+        os.audio.listening()?Ark::tr("Active","Включён"):Ark::tr("Off","Выкл.")};
     for (int i=0; i<4; ++i) {
         if (changed >= 0 && i != changed) continue;
         const int x = 10 + i%2*154, y = 42 + i/2*43;
         d.fillRoundRect(x,y,146,39,7,Card);
         d.fillRoundRect(x+9,y+8,3,23,1,accents[i]);
-        label(names[int(Screen::Wifi)+i],x+20,y+11,White,Card,ML_DATUM);
-        label(os.enabled(Feature(i))?status[i]:"Disabled",x+20,y+27,Muted,Card,ML_DATUM);
+        const char* const audio[]={"Динамик","Микрофон"};
+        label(russian() && i>=2?audio[i-2]:names[int(Screen::Wifi)+i],x+20,y+11,White,Card,ML_DATUM);
+        label(os.enabled(Feature(i))?status[i]:Ark::tr("Disabled","Отключено"),x+20,y+27,Muted,Card,ML_DATUM);
     }
     if (changed < 0) {
-        button(8,128,152,34,"Time & weather");
-        button(160,128,152,34,"Appearance");
+        button(8,128,152,34,Ark::tr("Time & weather","Время и погода"));
+        button(160,128,152,34,Ark::tr("Appearance","Оформление"));
 #ifdef ARKOS_INSTALLER
-        button(8,164,152,36,"About ArkOS");
-        button(160,164,152,36,"Desktops   >",true);
+        button(8,164,152,36,Ark::tr("About ArkOS","Об ArkOS"));
+        button(160,164,152,36,Ark::tr("Desktops   >","Оболочки   >"),true);
 #else
-        button(8,164,304,36,"About ArkOS   >");
+        button(8,164,304,36,Ark::tr("About ArkOS   >","Об ArkOS   >"));
 #endif
     }
 }
 
 void TouchDesktop::drawAppearance() {
-    header("Appearance");
+    header(Ark::tr("Appearance","Оформление"));
     auto& look = appearance();
     char row[36];
-    snprintf(row,sizeof row,"Theme: %s",look.themeName());
-    button(10,44,300,44,row);
-    snprintf(row,sizeof row,"Brightness: %u%%",look.brightnessPercent());
+    snprintf(row,sizeof row,Ark::tr("Theme: %s","Тема: %s"),look.themeName());
+    button(10,44,184,44,row);
+    button(194,44,116,44,russian()?"Язык: RUS":"Language: ENG",true);
+    snprintf(row,sizeof row,Ark::tr("Brightness: %u%%","Яркость: %u%%"),look.brightnessPercent());
     button(10,96,60,44,"-");
     label(row,160,118);
     button(250,96,60,44,"+");
-    button(10,148,300,44,look.widgets?"Home widgets: On":"Home widgets: Off");
+    button(10,148,300,44,look.widgets?Ark::tr("Home widgets: On","Виджеты: вкл."):Ark::tr("Home widgets: Off","Виджеты: выкл."));
 }
 
 void TouchDesktop::meter() {
@@ -79,18 +88,18 @@ void TouchDesktop::drawAudio(bool update) {
         os.display.fillRect(34,74,252,mic ? 24 : 56,Card);
     }
     if (mic) {
-        label(_notice ? _notice : audio.listening() ? "Live input" : "Microphone off",160,85,Mint,Card);
+        label(_notice ? _notice : audio.listening() ? Ark::tr("Live input","Уровень сигнала") : Ark::tr("Microphone off","Микрофон выключен"),160,85,Mint,Card);
         _meter = -1;
         meter();
-        button(12,148,296,44,audio.listening()?"Stop":"Start meter",true);
+        button(12,148,296,44,audio.listening()?Ark::tr("Stop","Стоп"):Ark::tr("Start meter","Измерить уровень"),true);
     } else {
-        char value[24];
-        snprintf(value,sizeof value,"Volume   %u%%",audio.volume());
+        char value[32];
+        snprintf(value,sizeof value,Ark::tr("Volume   %u%%","Громкость %u%%"),audio.volume());
         label(value,160,91,White,Card,MC_DATUM,4);
-        label(_notice ? _notice : "Test tone: 880 Hz",160,121,Mint,Card);
+        label(_notice ? _notice : Ark::tr("Test tone: 880 Hz","Тестовый сигнал: 880 Гц"),160,121,Mint,Card);
         if (update) return;
         button(12,148,80,44,"-");
-        button(92,148,136,44,"Test",true);
+        button(92,148,136,44,Ark::tr("Test","Тест"),true);
         button(228,148,80,44,"+");
     }
 }
@@ -104,13 +113,13 @@ void TouchDesktop::drawWeather(bool update) {
     char clock[8];
     os.clock.timeStr(clock,sizeof clock);
     const int minutes = os.clock.offsetSeconds()/60;
-    snprintf(text,sizeof text,"%s   %s   UTC%c%02d:%02d",clock,os.clock.synced()?"NTP":"Build time",
+    snprintf(text,sizeof text,"%s   %s   UTC%c%02d:%02d",clock,os.clock.synced()?"NTP":Ark::tr("Build time","Сборка"),
              minutes<0?'-':'+',abs(minutes)/60,abs(minutes)%60);
     label(text,160,92);
     os.clock.dateStr(text,sizeof text);
     label(text,160,113);
-    label(os.weather.valid()?os.weather.status():"Weather by Open-Meteo",160,132,Muted);
-    button(12,148,296,44,os.wifi.connected()?"Refresh":"Wi-Fi",true);
+    label(os.weather.valid()?os.weather.status():Ark::tr("Weather by Open-Meteo","Погода: Open-Meteo"),160,132,Muted);
+    button(12,148,296,44,os.wifi.connected()?Ark::tr("Refresh","Обновить"):"Wi-Fi",true);
 }
 
 void TouchDesktop::show(Screen screen) {
@@ -127,7 +136,7 @@ void TouchDesktop::show(Screen screen) {
         drawPanel();
         _radios.open(screen==Screen::Wifi);
     } else repaint();
-    Serial.printf("[ui] %s\n",screen==Screen::Home ? "home" : title());
+    Serial.printf("[ui] %s\n",screen==Screen::Home ? "home" : names[int(screen)]);
 }
 
 void TouchDesktop::repaint() {
@@ -136,9 +145,9 @@ void TouchDesktop::repaint() {
         case Screen::Menu: Desk::launcher.menu(); break;
         case Screen::Settings: drawSettings(); break;
         case Screen::About:
-            header("About ArkOS");
+            header(Ark::tr("About ArkOS","Об ArkOS"));
             os.display.fillRoundRect(14,49,292,132,12,Card);
-            label("This is test!",160,91,White,Card,MC_DATUM,4);
+            label(Ark::tr("This is test!","Тестовая версия"),160,91,White,Card,MC_DATUM,4);
             label("ArkOS " ARKOS_VERSION,160,129,Mint,Card);
             label(name(),160,154,Muted,Card);
             break;
@@ -167,6 +176,7 @@ void TouchDesktop::tap(int x, int y) {
         return;
     }
     if (y < 39 && x >= 276) { show(_back); return; }
+    if (_screen==Screen::Settings && y<39 && x>=160) { Desk::launcher.tools(); return; }
     if (radio()) { _radios.tap(x,y); return; }
     if (_screen==Screen::Settings && y >= 42 && y < 200) {
         if (y >= 164) {
@@ -179,21 +189,26 @@ void TouchDesktop::tap(int x, int y) {
         else show(Screen(int(Screen::Wifi) + (x>=160) + (y>=85 ? 2:0)));
     } else if (_screen==Screen::Appearance) {
         auto& look=appearance();
+        if (y>=44 && y<88 && x>=194) {
+            if (setRussian(!russian())) repaint();
+            else label(Ark::tr("Could not save","Ошибка сохранения"),160,196,Amber);
+            return;
+        }
         if (y>=44 && y<88) look.theme=(look.theme+1)%3;
         else if (y>=96 && y<140 && (x<70 || x>=250)) {
             look.light=constrain(int(look.light)+(x<70?-1:1),0,4); look.applyLight();
         } else if (y>=148 && y<192) look.widgets=!look.widgets;
         else return;
         drawAppearance();
-        if (!look.save()) label("Could not save",160,196,Amber);
+        if (!look.save()) label(Ark::tr("Could not save","Ошибка сохранения"),160,196,Amber);
     } else if (y >= 148 && y < 192 && x>=12 && x<308) {
         if (_screen==Screen::Speaker) {
             _notice = nullptr;
             if (x < 92 || x >= 228) os.audio.setVolume(int(os.audio.volume()) + (x < 92 ? -10 : 10));
-            else _notice = os.audio.beep() ? "Tone sent" : "Muted or unavailable";
+            else _notice = os.audio.beep() ? Ark::tr("Tone sent","Сигнал отправлен") : Ark::tr("Muted or unavailable","Звук выключен или недоступен");
             drawAudio(true);
         } else if (_screen==Screen::Mic) {
-            _notice = os.audio.monitor(!os.audio.listening()) ? nullptr : "Mic unavailable";
+            _notice = os.audio.monitor(!os.audio.listening()) ? nullptr : Ark::tr("Mic unavailable","Микрофон недоступен");
             drawAudio(true);
         } else if (_screen==Screen::Weather) {
             if (os.wifi.connected()) os.weather.refresh();

@@ -1,5 +1,5 @@
 #include "ArkOS.h"
-#ifndef CONFIG_IDF_TARGET_ESP32S3
+#if !defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(ARKOS_BLE)
 #include <BluetoothSerial.h>
 
 namespace Ark {

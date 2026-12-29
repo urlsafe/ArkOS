@@ -1,4 +1,5 @@
 #include "ArkOS.h"
+#include "internal/SavedNetworks.h"
 #include <WiFi.h>
 #include <atomic>
 #include <lwip/ip_addr.h>
@@ -54,13 +55,15 @@ bool Wifi::connect(const char* ssid, const char* password, uint32_t timeoutMs) {
     if (!ssid || !*ssid || strlen(ssid) > 32 || (password && strlen(password) > 64) ||
         !timeoutMs || _state == WifiState::Connecting || connected()) return false;
 
-    WiFi.persistent(false);  // credentials stay in RAM
+    WiFi.persistent(false);  // prohibit the Wi-Fi driver from persisting plaintext
     WiFi.setAutoReconnect(false);
     if (!WiFi.mode(WIFI_STA) || WiFi.begin(ssid, password) == WL_CONNECT_FAILED) {
         WiFi.mode(WIFI_OFF);
         _state = WifiState::Failed;
         return false;
     }
+    strcpy(_pending,ssid); strcpy(_secret,password?password:"");
+    _saved=false;
     _started = _lastPoll = millis();
     _timeout = timeoutMs;
     if (_ping != PingState::Pending) {
@@ -92,6 +95,10 @@ void Wifi::poll(uint32_t nowMs) {
     _lastPoll = nowMs;
     const wl_status_t status = WiFi.status();
     if (status == WL_CONNECTED) {
+        if (!connected()) {
+            _saved=SavedNetworks::save(_pending,_secret);
+            memset(_secret,0,sizeof _secret);
+        }
         _state = WifiState::Connected;
     } else if (connected()) {
         disconnect();
@@ -106,12 +113,25 @@ void Wifi::poll(uint32_t nowMs) {
 }
 
 bool Wifi::disconnect() {
+    memset(_secret,0,sizeof _secret);
     if (_state==WifiState::Scanning) WiFi.scanDelete();
     if (_ping == PingState::Pending) _cancelPing = true;
     if (WiFi.getMode() != WIFI_OFF) WiFi.disconnect();
     const bool stopped = WiFi.mode(WIFI_OFF);
     _state = stopped ? WifiState::Off : WifiState::Failed;
     return stopped;
+}
+
+bool Wifi::reconnect(unsigned slot) {
+    char ssid[33]{}, pass[65]{};
+    bool ok=os.enabled(Feature::Wifi) && SavedNetworks::load(slot,ssid,pass) && connect(ssid,pass);
+    for (volatile char* p=pass;p<pass+sizeof pass;++p) *p=0;
+    return ok;
+}
+bool Wifi::forget() {
+    if (_state==WifiState::Connecting || connected()) disconnect();
+    if (!SavedNetworks::clear()) return false;
+    _saved=false; return true;
 }
 
 IPAddress Wifi::ip() const { return connected() ? WiFi.localIP() : IPAddress(); }

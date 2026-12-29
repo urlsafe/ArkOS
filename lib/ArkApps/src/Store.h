@@ -3,6 +3,7 @@
 #include <atomic>
 
 namespace Desk {
+const char* packageMessage(const char* message);
 // Only the network task touches the response and index until done is acquired.
 struct Store {
     Catalog list{};

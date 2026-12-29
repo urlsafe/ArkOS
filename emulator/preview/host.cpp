@@ -5,6 +5,10 @@
 #include <esp_http_client.h>
 #include <mbedtls/sha256.h>
 #include <Launcher.h>
+#ifdef ARKOS_INSTALLER
+#include <Recovery.h>
+#include <Preferences.h>
+#endif
 #ifdef ARKOS_STICK
 #include <M5Unified.h>
 #else
@@ -18,18 +22,32 @@ TouchEvent ArkTouch::poll(int16_t& x,int16_t& y) {
 }
 #endif
 using namespace Ark;
+#ifdef _WIN32
+#define EXPORT extern "C" __declspec(dllexport)
+#else
+#define EXPORT extern "C" __attribute__((visibility("default")))
+#endif
 // Simulate the two HTTP responses. The normal launcher still validates and runs the Lua source.
-extern "C" __declspec(dllexport) void preview_catalog(const char* index,const char* body,const char* hash) {
+EXPORT void preview_catalog(const char* index,const char* body,const char* hash) {
     shopIndex=index;
     expectedBody=shopFile=body;
     expectedDigest=hash;
 }
-extern "C" __declspec(dllexport) void preview_begin() {
+EXPORT void preview_begin() {
     initSurface(ARK_SCREEN_W,ARK_SCREEN_H);
+#ifdef ARKOS_INSTALLER
+    savedBlob=easywave;
+#endif
     os.begin(desktop());
+#ifdef ARKOS_INSTALLER
+    ms=1700; os.loop();
+#endif
 }
-extern "C" __declspec(dllexport) int preview_input(int op,int x,int y,uint32_t now) {
+EXPORT int preview_input(int op,int x,int y,uint32_t now) {
     ms=now;
+#ifdef ARKOS_INSTALLER
+    ms+=1700;
+#endif
 #ifdef ARKOS_STICK
     M5.BtnA.click=op==1; M5.BtnB.click=op==2;
     M5.BtnA.hold=op==3; M5.BtnB.hold=op==4;

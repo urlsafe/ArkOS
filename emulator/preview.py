@@ -4,15 +4,19 @@ import hashlib
 import json
 from pathlib import Path
 import time
+from ark_locale import tr
+from cydemu.machine import SUFFIX
 
-PROFILES = {'stickc-plus2':'M5StickC Plus2', 'sticks3':'M5StickS3', 's3-16mb':'ESP32-S3 16 MB'}
+PROFILES = {'stickc-plus2':'M5StickC Plus2', 'sticks3':'M5StickS3', 's3-16mb':tr('ESP32-S3 16 MB','ESP32-S3 16 МБ')}
+if SUFFIX!='.dll': PROFILES['cyd-ui']='CYD 320x240'
+PROFILES.update({'wave':'CYD · EasyWave','stick-wave':'M5StickC Plus2 · EasyWave'})
 
 
 def run(conn, board):
     try:
-        if board not in PROFILES: raise ValueError('Unknown MA preview')
+        if board not in PROFILES: raise ValueError(tr('Unknown MA preview','Неизвестный профиль MA'))
         w,h = (240,135) if board.startswith('stick') else (320,240)
-        dll = C.CDLL(str(Path(__file__).resolve().parent/'core'/(board+'.dll')))
+        dll = C.CDLL(str(Path(__file__).resolve().parent/'core'/(board+SUFFIX)))
         dll.preview_begin.restype = None
         dll.preview_catalog.argtypes = [C.c_char_p]*3
         dll.preview_catalog.restype = None

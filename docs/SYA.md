@@ -1,5 +1,9 @@
 # SYA! · SetYourArk!
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 **Experimental Windows x64 USB manager · ArkOS 0.5.0-dev · Early alpha · In development**
 
 [Download the installer](https://urlsafe.github.io/ArkOS/SYA-Setup-win64.exe) · [SHA-256](https://urlsafe.github.io/ArkOS/SYA-SHA256.txt) · [Install ArkOS](https://urlsafe.github.io/ArkOS/install.html)
@@ -54,7 +58,7 @@ After boot, open **Settings → Time & weather** to launch Calculator. Automatic
 
 ## Use ArkOS without a desktop
 
-Run `set desktop off`, then `reboot`. The saved desktop stays in flash. A lost or invalid selected desktop with no usable backup also leads to **No Desk selected**. A new, empty Installer offers its normal installation menu.
+Run `set desktop off`, then `reboot`. The desktop remains in the current store. A lost or invalid selected desktop with no usable backup also leads to **No Desk selected**. A new, empty Installer offers its normal installation menu.
 
 Press **BOOT** or Stick **A** to search for SYA!. A successful handshake shows a confirmation for three seconds. The display then turns black and only the USB manager handles commands. If the search takes more than 12 seconds or the heartbeat stops for 10 seconds, ArkOS displays a connection error and listens again. Check the cable, port and other serial clients. Wait for the black screen before writing.
 
@@ -92,7 +96,7 @@ For custom protection, implement `inspect`, `save`, `restore` and `erase` from [
 
 Back up the board first. **Update OS** accepts a matching `-app.bin` on boards reporting **A/B** with protection enabled: the 8 MB Stick targets and the 16 MB S3 profile with the supplied two-slot layout. Keep power and USB connected until the client confirms the transfer. Then restart ArkOS. A full merged image belongs in the [flashing guide](HARDWARE.md), never in this dialog.
 
-ArkOS streams into the inactive slot, checks the board marker, digest and ESP image, then selects it for the next boot. With a rollback-enabled bootloader, a trial boot requires successful startup and an eight-second verification window. A failed check or a reset before confirmation can return to the previous valid image. This cannot repair a damaged bootloader, partition table or missing fallback. The 4 MB CYD layout has a single app slot and supports package recovery only. Physical power-loss and rollback tests are pending.
+ArkOS streams into the inactive slot, checks the board marker, digest and ESP image, then selects it for the next boot. With a rollback-enabled bootloader, a trial boot requires successful startup and an eight-second verification window. A failed check or a reset before confirmation can return to the previous valid image. This cannot repair a damaged bootloader, partition table or missing fallback. 4 MB CYD Installer supports dual-slot updates with dual4.csv. Single-slot builds support package recovery only. Physical power-loss and rollback tests are pending.
 
 ## Build the Windows client
 

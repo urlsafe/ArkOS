@@ -1,8 +1,10 @@
 -- ArkOS/2|ember|Ember|ArkOS
 -- Audio shortcuts and a stopwatch that keeps counting inside system apps.
 local a=ark
+local function ru() return a.language and a.language()=='ru' end
 local bg,ink,hot,card=0x241318,0xfff4e8,0xff8759,0x47232a
 local keys={'speaker','mic','apps','settings'}
+local russian={'Динамик','Микрофон','Приложения','Настройки'}
 local focus,start,total=0,nil,0
 local function elapsed()
   return total+(start and a.info('uptime')-start or 0)
@@ -10,28 +12,28 @@ end
 local function counter()
   local y=a.stick and 26 or 54
   a.rect(8,y,a.w-16,43,card,9)
-  a.text(19,y+10,elapsed()..' s',ink,3)
-  a.text(a.w-88,y+17,start and 'STOP' or 'START',hot)
+  a.text(19,y+10,elapsed()..(ru() and ' с' or ' s'),ink,3)
+  a.text(a.w-88,y+17,ru() and (start and 'СТОП' or 'ПУСК') or start and 'STOP' or 'START',hot)
   if start then a.after(1000) end
 end
 function draw()
   a.clear(bg)
   a.text(10,7,'Ember',hot,2)
-  a.text(a.w-85,11,'Vol '..a.info('volume')..'%',ink)
+  a.text(a.w-85,11,(ru() and 'Звук ' or 'Vol ')..a.info('volume')..'%',ink)
   counter()
   if a.stick then
     a.rect(8,77,224,29,hot,6)
-    a.text(21,84,focus==0 and 'Stopwatch' or keys[focus],bg,2)
-    a.text(8,118,'B: choose    A: run',ink)
+    a.text(21,84,focus==0 and (ru() and 'Секундомер' or 'Stopwatch') or (ru() and russian or keys)[focus],bg,2)
+    a.text(8,118,ru() and 'B: выбор    A: пуск' or 'B: choose    A: run',ink)
   else
-    a.text(11,35,'SESSION TIMER   /   SWIPE TO RESET',ink)
+    a.text(11,35,ru() and 'СЕКУНДОМЕР   /   СМАХНИТЕ ДЛЯ СБРОСА' or 'SESSION TIMER   /   SWIPE TO RESET',ink)
     for i=1,2 do
       local x=8+(i-1)*155
       a.rect(x,111,149,75,i==1 and hot or card,13)
-      a.text(x+15,141,keys[i],i==1 and bg or ink,2)
+      a.text(x+15,141,(ru() and russian or keys)[i],i==1 and bg or ink,2)
     end
     a.rect(0,203,320,37,card)
-    a.text(12,214,'Apps',ink,2) a.text(209,214,'Settings',ink,2)
+    a.text(12,214,ru() and 'Приложения' or 'Apps',ink,2) a.text(199,214,ru() and 'Настройки' or 'Settings',ink,2)
   end
 end
 local function toggle()

@@ -17,7 +17,7 @@ def exercise(gui, out):
         deadline = time.monotonic()+25
         while not check():
             root.update()
-            if time.monotonic()>deadline or 'Ошибка' in gui.power['text']:
+            if time.monotonic()>deadline or gui.power['text'].startswith(('Ошибка','Startup failed')):
                 raise RuntimeError(gui.board + ': ' + gui.terminal.get('1.0','end'))
             time.sleep(.01)
         root.update()
@@ -42,6 +42,10 @@ def exercise(gui, out):
     for board in preview.PROFILES:
         choose(board)
         w,h,rgb = gui.frame
+        if board.endswith('wave'):
+            assert (w,h)==((240,135) if gui.stick else (320,240)) and len(set(rgb))>=4
+            capture(board)
+            continue  # dedicated keyboard and carousel scenarios in test_wave.py
         assert (w,h)==((240,135) if gui.stick else (320,240)) and len(set(rgb))>8
         assert gui.sim_page.winfo_ismapped() and not gui.tab_row.winfo_ismapped()
         x,y,_,_,s=gui.rect
@@ -52,13 +56,25 @@ def exercise(gui, out):
             def b(hold=False): press(x-30,mid+32,3 if hold else 1)
             b(); a()  # Settings
             capture(board+'-settings')
+            settings=gui.frame[2][240*20*3:240*114*3]
+            b(True); b(True); a(); b(True)  # Appearance → Language
+            english=gui.frame[2][240*20*3:240*114*3]
+            a(); capture(board+'-ru-appearance')
+            assert gui.frame[2][240*20*3:240*114*3]!=english
+            a(); assert gui.frame[2][240*20*3:240*114*3]==english
+            a(True)
+            assert gui.frame[2][240*20*3:240*114*3]==settings
             a(); a()  # Wi-Fi → available networks
             capture(board+'-keys')
             for _ in range(3): a(True)  # Networks → Wi-Fi → Settings → Home
             assert gui.frame[2][240*80*3:]==rgb[240*80*3:]
             b(); b(); a()  # Alerts
             capture(board+'-alerts')
-            a(); b(True); a(); a(); a()  # Settings → Wi-Fi → networks
+            a(); b(True); a()  # Settings
+            b(True); b(True); a(); b(True); a(); a(True)
+            assert gui.frame[2][240*20*3:240*114*3]!=settings
+            capture(board+'-ru-settings')
+            a(); a()  # Wi-Fi → networks
             a()  # Ark Lab → password
             b(True); a(); b(True); a()  # Join
             wait(lambda: gui.status['flags'] & 1)
@@ -69,7 +85,7 @@ def exercise(gui, out):
                 return gui.frame[2][pos:pos+3]!=gui.frame[2][0:3]
             wait(catalog_ready)
             capture(board+'-store')
-            a(); wait(lambda: gui.status['flags'] & 8)
+            a(); b(); a(); wait(lambda: gui.status['flags'] & 8)
             a(True); b(); a()  # installed shortcut, then Calculator
             capture(board+'-calculator')
             before=gui.frame
@@ -88,6 +104,18 @@ def exercise(gui, out):
             assert gui.frame[2][:320*40*3]==rgb[:320*40*3]
             press(x+299*s,y+222*s,3)
             capture(board+'-settings')
+            settings=gui.frame[2][:320*200*3]
+            press(x+240*s,y+144*s)
+            english=gui.frame[2][:320*190*3]
+            press(x+250*s,y+66*s)
+            assert gui.frame[2][:320*190*3]!=english
+            capture(board+'-ru-appearance')
+            press(x+250*s,y+66*s)
+            assert gui.frame[2][:320*190*3]==english
+            press(x+250*s,y+66*s)
+            press(x+295*s,y+18*s)
+            assert gui.frame[2][:320*200*3]!=settings
+            capture(board+'-ru-settings')
             press(x+80*s,y+60*s)
             press(x+160*s,y+170*s)
             capture(board+'-keys')
@@ -102,6 +130,7 @@ def exercise(gui, out):
                 return gui.frame[2][pos:pos+3]
             wait(lambda: pixel(18,52)!=pixel(2,52))
             press(x+45*s,y+57*s)
+            press(x+62*s,y+90*s)
             wait(lambda: gui.status['flags'] & 8)
             press(x+296*s,y+20*s)
             press(x+110*s,y+40*s)

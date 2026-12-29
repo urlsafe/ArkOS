@@ -1,4 +1,6 @@
 #include <ArkOS.h>
+#include <Updates.h>
+#include <Tools.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #ifdef ARKOS_STICK
@@ -70,7 +72,9 @@ static void bootTests() {
         } else assert(step(1100) && writes==1 && !strcmp(Boot::sensor(),variant==2?"BMP280":"BME280"));
         assert(closed==opens);
     }
-    connected=false; ready(); assert(step(1600));
+    connected=false; accelerometer=true; writes=0; ready(); assert(step(1600));
+    assert(!strcmp(Boot::sensor(),"ADXL345") && !writes && opens==closed);
+    accelerometer=false; ready(); assert(step(1600));
     ms=originalTime;
     puts("PASS: boot gestures, stalled verification, errors, read-only SafeMod, load alert and sensor registry");
 }
@@ -114,7 +118,8 @@ static void appTests() {
     auto install=[&] {
         frame(); send(E::Home); assert(apps.active()); // the task still owns store.buffer
         reply(); assert(lastRequest=="https://urlsafe.github.io/ArkOS/apps/catalog.json");
-        choose(0); reply(); assert(lastRequest=="https://urlsafe.github.io/ArkOS/apps/calculator.apa");
+        choose(0); assert(!queuedTask); choose(0); assert(!queuedTask);
+        choose(0); choose(1); reply(); assert(lastRequest=="https://urlsafe.github.io/ArkOS/apps/calculator.apa");
     };
     assert(run(ma));
 #ifdef ARKOS_STICK
@@ -279,8 +284,18 @@ static void systemTests() {
     puts("PASS: RunRun timing, custom Init, SYA! uploads, rollback, headless reconnect, guard bypass and settings recovery");
 }
 int main(int argc,char** argv) {
+    const bool waveTest=argc==2 && string(argv[1])=="--wave";
+    if (waveTest) {
+        struct Idle : Desktop {
+            const char* name() const override { return "test"; }
+            void begin() override {}
+            void onEvent(const Event&) override {}
+        };
+        static Idle idle;
+        os.begin(idle);
+    }
     if (argc==2 && string(argv[1])=="--system") { systemTests(); return 0; }
-    if (argc>1) {
+    if (argc>1 && !waveTest) {
         for (int i=1;i<argc;++i) {
             const string path=argv[i], data=readFile(path);
             bool ok=false;
@@ -302,18 +317,55 @@ int main(int argc,char** argv) {
         return 0;
     }
     shopIndex=readFile(".pio/host/shop/catalog.json");
-    bootTests();
+    string offer="app 13 0.5.0-dev 1536000 "+string(64,'a')+"\n";
+    assert(Desk::Updates::parse(offer.c_str(),"app"));
+    assert(!Desk::Updates::parse(("app -1 0.5.0 1500000 "+string(64,'a')).c_str(),"app"));
+    assert(!Desk::Updates::parse(("app 2 0.5.0 9900000 "+string(64,'a')).c_str(),"app"));
+    assert(!Desk::Updates::parse(offer.c_str(),"other") && !Desk::Updates::parse((offer+"tail").c_str(),"app"));
+    Desk::Tools::open(); Desk::Tools::draw();
+    for (int i=0;i<7;++i) {
+        for(int j=0;j<i;++j) assert(Desk::Tools::event({EventType::Next,0,0}));
+        assert(Desk::Tools::event({EventType::Select,0,0}));
+        assert(Desk::Tools::event({EventType::Home,0,0}));
+    }
+    assert(!Desk::Tools::event({EventType::Home,0,0}));
+    if (!waveTest) bootTests();
     Desk::Catalog list{};
     assert(Desk::catalog(shopIndex.data(),shopIndex.size(),list));
     auto& d=os.display;
     for (unsigned i=0; i<list.count; ++i) {
         const auto& item=list.items[i];
+        if (waveTest && strcmp(item.id,"easywave")) continue;
         auto file=readFile("desktops/"+string(item.id)+".adesk");
         Desk::Profile p{};
         assert(Desk::parse(file.data(),file.size(),p));
         assert(Desk::matches(item,p,file.size(),item.sha));
         assert(!Desk::matches(item,p,file.size(),"invalid"));
         assert(!Desk::matches(item,p,file.size()-1,item.sha));
+        assert(setRussian(true) && run(file));
+        send(EventType::Minute); send(EventType::WeatherChanged);
+        assert(setRussian(false) && Desk::redraw());
+        if (waveTest) {
+            using E=EventType;
+            Desk::active=p;
+            send(E::SwipeUp,100,100); send(E::SwipeUp,100,100); send(E::Select);
+            assert(!Desk::onDesktop());
+            send(E::Select); send(E::Select); tick(); send(E::WifiChanged);
+            assert(os.wifi.count()>0);
+            send(E::Select);
+#ifdef ARKOS_STICK
+            send(E::Select); send(E::Select);
+            send(E::Previous); send(E::Select); send(E::Previous); send(E::Select);
+#else
+            auto tap=[](int x,int y){ send(E::Down,x,y); send(E::Tap,x,y); };
+            tap(25,85); tap(280,215);
+#endif
+            assert(WiFi.network=="Ark Lab" && WiFi.password=="1");
+            os.wifi.disconnect(); send(E::Home); send(E::Home);
+            assert(Desk::onDesktop()); Desk::active={}; Desk::stopShell();
+            puts("PASS: EasyWave carousel, settings, scan, password keyboard and return"); return 0;
+        }
+        Desk::stopShell();
         assert(run(file));
         send(EventType::Minute); send(EventType::WeatherChanged);
 #ifdef ARKOS_STICK
@@ -323,8 +375,13 @@ int main(int argc,char** argv) {
 #endif
         Desk::stopShell();
     }
+    assert(!waveTest);
     // A completely new desktop can run stateful code and timers without firmware changes.
     const string head="-- ArkOS/2|bench|Bench|Guest\n";
+    assert(setRussian(true));
+    assert(run(head+"function draw() ark.text(1,1,ark.info('language')..ark.language(),0xffffff) end function event() end"));
+    assert(d.at(1,1)=="ruru"); assert(setRussian(false) && Desk::redraw()); assert(d.at(1,1)=="enen");
+    Desk::stopShell();
     const string counter=head+"local n=0 function draw() ark.text(1,1,n,0xffffff) end "
         "function event(k) n=n+7 draw() ark.after(20) end function tick() n=n*2 draw() end";
     assert(run(counter)); assert(d.at(1,1)=="0");
@@ -356,7 +413,8 @@ int main(int argc,char** argv) {
     auto back=[] { M5.BtnA.hold=true; tick(); };
     os.begin(Desk::startup(desktop())); tick(3000); tick(1500);
     assert(d.at(10,7)=="ArkOS-Installer");
-    A(); tick(); assert(d.at()=="Choose Wi-Fi"); A(); assert(d.at()=="Key"); back(); back(); back();
+    A(); tick(); assert(savedBlob==readFile("desktops/easywave.adesk")); back();
+    B(); B(); B(); A(); tick(); assert(d.at()=="Choose Wi-Fi"); A(); assert(d.at()=="Key"); back(); back(); back();
     B(); A(); assert(d.at()=="MinimalAurora");
     auto previous=savedBlob;
     assert(previous==readFile("desktops/minimalaurora.adesk"));
@@ -367,7 +425,7 @@ int main(int argc,char** argv) {
     const auto file=readFile("desktops/aurora.adesk");
     shopFile=expectedBody=file;
     expectedDigest=list.find("aurora")->sha;
-    A(); task(); assert(lastRequest.find("supabase.co")!=string::npos);
+    B(); B(); A(); task(); assert(lastRequest.find("supabase.co")!=string::npos); A();
     task(); for (int i=0;i<4;++i) tick();
     assert(d.at(36,10)=="Aurora" && savedBlob==file); back();
     storageOffline=true;
@@ -380,9 +438,9 @@ int main(int argc,char** argv) {
     }
     assert(d.at(14,27)=="Aurora");
     shopFile[0]='!'; A(); task(); assert(savedBlob==file); storageOffline=false;
-    httpStatus=500; A(); task(); assert(savedBlob==file && d.at(10,118)=="Download failed. Retry.");
-    httpStatus=200; shopIndex=string(4097,'a'); A(); task(); assert(savedBlob==file);
-    shopIndex="[]"; A(); task(); assert(savedBlob==file && d.at(10,118)=="Invalid catalog");
+    httpStatus=500; B(); B(); A(); task(); assert(savedBlob==file && d.at(10,118)=="Download failed. Retry.");
+    httpStatus=200; shopIndex=string(4097,'a'); B(); B(); A(); task(); assert(savedBlob==file);
+    shopIndex="[]"; B(); B(); A(); task(); assert(savedBlob==file && d.at(10,118)=="Invalid catalog");
     flashFull=true; B(); A(); assert(savedBlob==file && d.at(10,118)=="Cannot save to flash");
     flashFull=false; assert(store.load() && string(Desk::active.id)=="aurora");
     puts("PASS: Installer, Wi-Fi, HTTPS, mirror, pagination, USB and NVS failures");

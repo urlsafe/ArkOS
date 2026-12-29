@@ -1,5 +1,9 @@
 #include "Firmware.h"
-#if defined(ARDUINO_ARCH_ESP32) && (defined(ARKOS_STICK) || defined(ARKOS_S3_16MB))
+#include "Target.h"
+#if defined(ARKOS_DUAL4) || ((defined(ARKOS_STICK) || defined(ARKOS_S3_16MB)) && ARKOS_FLASH_MB != 4)
+#define ARK_OTA_LAYOUT
+#endif
+#if defined(ARDUINO_ARCH_ESP32) && defined(ARK_OTA_LAYOUT)
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
 #if CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
@@ -11,12 +15,8 @@ extern "C" bool verifyRollbackLater() { return true; }
 
 namespace Ark { namespace Firmware {
 const char* target() {
-#if defined(ARKOS_PLUS2)
-    return "ArkOS-target:stickc-plus2;";
-#elif defined(ARKOS_STICKS3)
-    return "ArkOS-target:sticks3;";
-#elif defined(ARKOS_S3_16MB)
-    return "ArkOS-target:s3-16mb-ili9341;";
+#ifdef ARK_OTA_LAYOUT
+    return "ArkOS-target:" ARKOS_BOARD ";";
 #else
     return "ArkOS-target:single-slot;";
 #endif

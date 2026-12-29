@@ -1,0 +1,110 @@
+-- ArkOS/2|easywave|EasyWave|ArkOS
+local a=ark
+local w,h=a.w,a.h
+local cx,cy=w//2,(h+20)//2
+local size=a.stick and 58 or 92
+local ink,paper,soft=0x111315,0xfafbfc,0x484e53
+local keys={'apps','arkstore','settings','weather','notifications','installer'}
+local en={'Apps','ArkStore','Settings','Weather','Alerts','Desktops'}
+local ru={'Приложения','ArkStore','Настройки','Погода','Уведомления','Оболочки'}
+local focus,n=1,6
+local function stroke(x,y,u,v,c) a.line(x,y,u,v,c or ink) end
+local function box(x,y,b,d,r,c)
+  a.rect(x,y,b,d,c,r)
+  a.rect(x+1,y+1,b-2,d-2,paper,r-1)
+end
+local function clock()
+  local t=a.info('time')
+  local bat=-1
+  if a.language then t=a.info('seconds') bat=a.info('battery') end
+  a.rect(14,6,52,11,paper)
+  a.text(16,8,t,ink)
+  a.rect(w-51,6,35,11,paper)
+  a.text(w-46,8,bat<0 and ' --' or bat..'%',ink)
+  a.after(500)
+end
+local function icon(i,x,y)
+  if i==1 then
+    for j=0,3 do a.rect(x-13+j%2*15,y-13+j//2*15,11,11,ink,3) end
+  elseif i==2 then
+    a.circle(x,y-6,7,ink) a.circle(x,y-6,5,paper)
+    a.rect(x-13,y-6,26,18,ink,3) a.rect(x-2,y-3,4,12,paper) a.rect(x-6,y+1,12,4,paper)
+  elseif i==3 then
+    for j=-1,1 do
+      stroke(x-14,y+j*9,x+14,y+j*9) a.circle(x+(j==0 and 6 or -6),y+j*9,3,ink)
+    end
+  elseif i==4 then
+    a.circle(x+6,y-5,9,ink) a.circle(x+6,y-5,7,paper)
+    a.circle(x-6,y+1,9,ink) a.circle(x+5,y+5,6,ink) a.rect(x-10,y+4,16,7,ink)
+  elseif i==5 then
+    a.circle(x,y-3,10,ink) a.rect(x-10,y-3,20,10,ink) a.rect(x-13,y+6,26,2,ink) a.circle(x,y+11,2,ink)
+  elseif i==6 then
+    box(x-15,y-12,30,21,4,ink) a.rect(x-7,y+11,14,2,ink)
+  else
+    a.rect(x-12,y-14,24,28,ink,4) a.rect(x-8,y-10,16,6,paper)
+    for j=0,5 do a.rect(x-8+j%3*6,y-1+j//3*6,4,4,paper) end
+  end
+end
+local function title(i,russian)
+  local name=(russian and ru or en)[i] or a.app(i-6)
+  local len=#name
+  if name=='Calculator' and russian then name='Кальк.' len=6
+  elseif i<=6 and russian and i~=2 then len=len//2 end
+  return name,len
+end
+local function neighbor(i,y)
+  local height=a.stick and 16 or 24
+  box(cx-21,y-height//2,42,height,5,soft)
+  if i==1 then
+    for j=0,3 do a.rect(cx-5+j%2*6,y-5+j//2*6,4,4,soft) end
+  elseif i==2 then
+    a.circle(cx,y-2,3,soft) a.circle(cx,y-2,2,paper) a.rect(cx-5,y-2,11,7,soft,2)
+  elseif i==3 then
+    for j=-1,1 do stroke(cx-6,y+j*4,cx+6,y+j*4,soft) a.circle(cx+j*3,y+j*4,1,soft) end
+  elseif i==4 then
+    a.circle(cx+3,y-2,3,soft) a.circle(cx-2,y+1,4,soft) a.rect(cx-4,y+1,10,4,soft,2)
+  elseif i==5 then
+    a.circle(cx,y-1,4,soft) a.rect(cx-5,y+1,11,2,soft) a.circle(cx,y+4,1,soft)
+  elseif i==6 then
+    box(cx-6,y-5,13,9,2,soft) stroke(cx-3,y+5,cx+3,y+5,soft)
+  else
+    box(cx-4,y-5,9,11,2,soft) a.rect(cx-2,y-3,5,3,soft)
+  end
+end
+function draw()
+  local russian=a.language and a.language()=='ru'
+  n=6
+  while n<12 and a.app(n-5) do n=n+1 end
+  if focus>n then focus=1 end
+  a.clear(ink) a.rect(1,1,w-2,h-2,paper,12)
+  box(10,4,60,15,5,ink) box(w-54,4,42,15,4,ink) a.rect(w-11,9,3,6,ink)
+  stroke(1,22,w-2,22) clock()
+  neighbor((focus-2)%n+1,a.stick and 35 or 48)
+  neighbor(focus%n+1,h-(a.stick and 15 or 28))
+  local l=cx-size//2
+  box(l,cy-size//2,size,size,size//5,ink)
+  local name,len=title(focus,russian)
+  if a.stick and focus==1 and russian then name='Прил.' len=5 end
+  if a.stick and focus==5 and russian then name='События' len=7 end
+  if a.stick and focus==3 and russian then name='Настр.' len=6 end
+  if a.stick and len>8 or len>14 then name=(russian and 'Прил. ' or 'App ')..focus len=(russian and 6 or 4)+(focus>9 and 2 or 1) end
+  icon(focus,cx,cy-6)
+  a.text(cx-len*3,cy+size//2-(a.stick and 14 or 21),name,ink)
+  stroke(l-40,cy,l-8,cy) stroke(l-17,cy-6,l-8,cy) stroke(l-17,cy+6,l-8,cy)
+  for j=0,1 do
+    local x=w-35+j*13 local y=cy-18+j*36 local d=1-j*2
+    stroke(x,y,x,y+36*d) stroke(x,y,x-5,y+d*10) stroke(x,y,x+5,y+d*10)
+  end
+  a.text(10,h-15,focus..'/'..n,soft)
+end
+function tick() clock() end
+function event(k,x,y)
+  if k=='next' or k=='swipeup' or k=='left' or k=='tap' and (y>cy+size//2 or x>w-60 and y>=cy) then focus=focus%n+1
+  elseif k=='previous' or k=='swipedown' or k=='right' or k=='tap' and (y<cy-size//2 or x>w-60) then focus=(focus-2)%n+1
+  elseif k=='select' or k=='tap' then
+    if focus<=6 then a.open(keys[focus]) else a.launch(focus-6) end
+    return
+  elseif k=='home' then focus=1
+  else return end
+  draw()
+end

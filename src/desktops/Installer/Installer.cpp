@@ -1,5 +1,6 @@
 #include <ArkOS.h>
 #include <Boot.h>
+#include <Storage.h>
 #include <Recovery.h>
 #include <Store.h>
 #include <Launcher.h>
@@ -26,6 +27,7 @@ constexpr int top=35, step=35;
 
 void line(const char* text, int x, int y, uint16_t ink=white, uint16_t bg=0) {
 #ifdef ARKOS_STICK
+    if (Ark::Text::extended(text)) { Ark::Text::draw(text,x,y-4,ink); return; }
     os.display.setTextColor(ink);
     os.display.setTextSize(1);
     os.display.drawString(text,x,y-4);
@@ -59,23 +61,23 @@ class Installer final : public Ark::Desktop {
         const bool shop=mode==Mode::Shop;
         auto& d=os.display;
         d.fillScreen(0);
-        line(shop?"Desktop shop":"ArkOS-Installer",10,top/2);
-        line(os.wifi.connected()?"Wi-Fi on":"Offline",ARK_SCREEN_W-73,top/2,dim);
-        const char* const rows[]={"Aurora","MinimalAurora","Desktop shop...","Wi-Fi setup","Resume"};
+        line(shop?Ark::tr("Desktop shop","Магазин оболочек"):"ArkOS-Installer",10,top/2);
+        line(os.wifi.connected()?Ark::tr("Wi-Fi on","В сети"):Ark::tr("Offline","Без сети"),ARK_SCREEN_W-73,top/2,dim);
+        const char* const rows[]={"EasyWave","MinimalAurora",Ark::tr("Desktop shop...","Магазин..."),Ark::tr("Wi-Fi setup","Настройка Wi-Fi"),Ark::tr("Resume","Продолжить")};
         for (int i=0; i<count(); ++i) {
             const int y=top+i*step, mid=y+step/2;
             const bool selected=i==focus;
             const uint16_t bg=selected?white:surface, fg=selected?0:white;
             d.fillRoundRect(6,y,ARK_SCREEN_W-12,step-2,4,bg);
             const char* text=rows[i];
-            const char* extra=i==0?"Online":i==1?"Offline":i==4?active.name:">";
+            const char* extra=i==0?Ark::tr("Offline","Без сети"):i==1?"Old":i==4?active.name:">";
             if (shop) {
-                if (i==count()-1) { text="< Back"; extra=""; }
-                else if (i==pageItems()) { text="Next page"; extra=">"; }
+                if (i==count()-1) { text=Ark::tr("< Back","< Назад"); extra=""; }
+                else if (i==pageItems()) { text=Ark::tr("Next page","Далее"); extra=">"; }
                 else {
                     const auto& item=store.list.items[first+i];
                     text=item.name;
-                    extra=item.author;
+                    extra=(!strcmp(item.id,"aurora") || !strcmp(item.id,"minimalaurora"))?"Old":item.author;
                 }
             }
             line(text,14,mid,fg,bg);
@@ -83,14 +85,15 @@ class Installer final : public Ark::Desktop {
             snprintf(shortText,sizeof shortText,"%.16s",extra);
             line(shortText,ARK_SCREEN_W/2+8,mid,selected?0:dim,bg);
         }
+        if (!status && Ark::Storage::temporary()) status=Ark::tr("No microSD: changes lost on reset","Нет microSD: до перезапуска");
         if (!status) {
 #ifdef ARKOS_STICK
-            status="B: move   A: open   USB ready";
+            status=Ark::tr("B: move   A: open   USB ready","B: далее  A: открыть  USB готов");
 #else
-            status=shop?"Choose a desktop to install":"Select a desktop or send .adesk via USB";
+            status=shop?Ark::tr("Choose a desktop to install","Выберите оболочку для установки"):Ark::tr("Select a desktop or send .adesk via USB","Выберите оболочку или .adesk по USB");
 #endif
         }
-        line(status,10,ARK_SCREEN_H-13,dim);
+        line(packageMessage(status),10,ARK_SCREEN_H-13,dim);
     }
     void menu(const char* status=nullptr) {
         stopShell();
@@ -105,11 +108,11 @@ class Installer final : public Ark::Desktop {
         mode=Mode::Alert; autoStart=receiving=pending=false;
         const char* reason=runtime?warning():nullptr;
         if (reason) {
-            char text[168];
-            snprintf(text,sizeof text,"Malicious code detected by firmware\n%s\nPossible unsafe behavior. Shell stopped. Press to return.",reason);
+            char text[320];
+            snprintf(text,sizeof text,Ark::tr("Malicious code detected by firmware\n%s\nPossible unsafe behavior. Shell stopped. Press to return.","Обнаружен опасный код\n%s\nОболочка остановлена. Нажмите для возврата."),reason);
             Ark::Boot::show(Ark::Boot::Screen::Warning,text);
         } else {
-            Ark::Boot::show(Ark::Boot::Screen::DeskError,"Read more: Desktop failed. Check code and device requirements, or reinstall a compatible shell.\nError code: D02\nPress to return to Installer.");
+            Ark::Boot::show(Ark::Boot::Screen::DeskError,Ark::tr("Read more: Desktop failed. Check code and device requirements, or reinstall a compatible shell.\nError code: D02\nPress to return to Installer.","Сбой оболочки. Проверьте код и совместимость с платой или установите заново.\nКод: D02\nНажмите для возврата."));
         }
         since=millis();
     }
@@ -133,7 +136,7 @@ class Installer final : public Ark::Desktop {
         launch(true);
     }
     void connect() {
-        if (!os.enabled(Ark::Feature::Wifi)) { menu("Wi-Fi disabled in SYA!"); return; }
+        if (!os.enabled(Ark::Feature::Wifi)) { menu(Ark::tr("Wi-Fi disabled in SYA!","Wi-Fi отключён в SYA!")); return; }
         mode=Mode::Wifi;
 #ifdef ARKOS_STICK
         openApp(2);
@@ -156,12 +159,12 @@ class Installer final : public Ark::Desktop {
     }
     void wait() {
         mode=Mode::Wait; since=millis();
-        draw("Preparing HTTPS... Home to cancel");
+        draw(Ark::tr("Preparing HTTPS... Home to cancel","Запуск HTTPS... Домой для отмены"));
     }
     void fetch(const Item* item) {
-        if (!store.start(item)) { menu("Not enough memory"); return; }
+        if (!store.start(item)) { menu(Ark::tr("Not enough memory","Недостаточно памяти")); return; }
         mode=Mode::Fetch;
-        draw(item?"Downloading desktop...":"Loading catalog...");
+        draw(item?Ark::tr("Downloading desktop...","Загрузка оболочки..."):Ark::tr("Loading catalog...","Загрузка каталога..."));
     }
     void finish() {
         if (store.error) { menu(store.error); return; }
@@ -169,7 +172,7 @@ class Installer final : public Ark::Desktop {
         if (request[0]) {
             const Item* item=store.list.find(request);
             if (item) fetch(item);
-            else menu("Desktop unavailable");
+            else menu(Ark::tr("Desktop unavailable","Оболочка недоступна"));
             return;
         }
         mode=Mode::Shop; first=focus=0;
@@ -185,13 +188,14 @@ class Installer final : public Ark::Desktop {
             }
             fetch(&store.list.items[first+index]);
         } else if (index==4 && installed) launch();
-        else if (index==1) {
+        else if (index==0 || index==1) {
             store.item=nullptr;
-            save(recovery,sizeof recovery-1);
+            if (!index) save(easywave,sizeof easywave-1);
+            else save(recovery,sizeof recovery-1);
         } else if (index==3) connect();
         else {
             pending=true;
-            strcpy(request,index==0?"aurora":"");
+            request[0]=0;
             if (!os.wifi.connected()) connect();
             else wait();
         }
@@ -221,6 +225,7 @@ class Installer final : public Ark::Desktop {
         receiving=false; Serial.println("ARK:ERROR");
     }
 public:
+    bool canPrompt() const override { return mode==Mode::Desktop && onDesktop(); }
     bool busy() const override { return receiving || mode==Mode::Fetch || mode==Mode::Wait; }
     bool healthy() const override { return mode!=Mode::Alert && !autoStart; }
     const char* name() const override { return "ArkOS-Installer"; }
@@ -234,7 +239,7 @@ public:
         launcher.scan();
         if (Ark::Boot::skipped()) installed=false;
         else if (!checked) check();
-        menu(Ark::Boot::skipped()?"Check skipped. Auto-start off":installed?"Starting... tap or press B to stay":nullptr);
+        menu(Ark::Boot::skipped()?Ark::tr("Check skipped. Auto-start off","Без проверки и автозапуска"):installed?Ark::tr("Starting... tap or press B to stay","Старт... Коснитесь экрана или B"):nullptr);
         autoStart=installed;
         since=millis();
     }
@@ -246,12 +251,12 @@ public:
         if (mode==Mode::Alert) { if (now-since>=8000) menu(); return; }
         if (mode==Mode::Desktop) { if (!frame(now)) alert(); return; }
         if (mode==Mode::Menu) {
-            if (receiving && now-since>=10000) { menu("USB timed out"); return; }
+            if (receiving && now-since>=10000) { menu(Ark::tr("USB timed out","Истекло время ожидания USB")); return; }
             if (autoStart && now-since>=1600) launch();
         } else if (mode==Mode::Wait) {
-            if (!os.wifi.connected()) menu("Connection lost");
+            if (!os.wifi.connected()) menu(Ark::tr("Connection lost","Связь потеряна"));
             else if (os.clock.synced() && os.weather.state()!=Ark::WeatherState::Loading) fetch(nullptr);
-            else if (now-since>40000) menu("Check Wi-Fi and NTP");
+            else if (now-since>40000) menu(Ark::tr("Check Wi-Fi and NTP","Проверьте Wi-Fi и NTP"));
         } else if (mode==Mode::Fetch && store.done.load()) finish();
     }
     void onEvent(const Event& e) override {

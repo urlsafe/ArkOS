@@ -50,44 +50,44 @@ void Radios::networks(bool rescan) {
     auto& net=os.wifi;
     _page=Page::Networks;
     if (rescan) { _first=0; net.scan(); }
-    header("Choose Wi-Fi");
-    if (!net.count()) label(net.state()==WifiState::Scanning?"Scanning 2.4 GHz...":
-        net.state()==WifiState::ScanFailed?"Scan failed":"No visible networks",160,96,Muted);
+    header(Ark::tr("Choose Wi-Fi","Выбор Wi-Fi"));
+    if (!net.count()) label(net.state()==WifiState::Scanning?Ark::tr("Scanning 2.4 GHz...","Поиск сетей 2,4 ГГц..."):
+        net.state()==WifiState::ScanFailed?Ark::tr("Scan failed","Ошибка поиска"):Ark::tr("No visible networks","Нет доступных сетей"),160,96,Muted);
     for (int i=0;i<3 && i+_first<net.count();++i) {
         char name[33]; strcpy(name,net.network(i+_first));
         for (char* c=name;*c;++c) if (uint8_t(*c)<32) *c='?';
         button(10,41+i*39,300,38,name);
     }
-    button(10,160,100,41,"Rescan"); button(110,160,100,41,"Hidden");
-    if (net.count()>3) button(210,160,100,41,"More >",true);
+    button(10,160,100,41,Ark::tr("Rescan","Повторить")); button(110,160,100,41,Ark::tr("Hidden","Скрытая"));
+    if (net.count()>3) button(210,160,100,41,Ark::tr("More >","Ещё >"),true);
 }
 
 void Radios::drawStatus() {
     const bool wifi = _page == Page::Wifi;
     header(wifi ? "Wi-Fi" : "Bluetooth");
-    const char* state = "Off";
-    const char* primary = "Connect";
+    const char* state = Ark::tr("Off","Выкл.");
+    const char* primary = Ark::tr("Connect","Подключить");
     const char* secondary = nullptr;
     char line[64] = {};
     const auto& net = os.wifi;
     if (wifi) {
-        const char* detail = "Choose a 2.4 GHz network";
+        const char* detail = Ark::tr("Choose a 2.4 GHz network","Выберите сеть 2,4 ГГц");
         switch (net.state()) {
             case WifiState::Off: case WifiState::Scanned: case WifiState::ScanFailed: case WifiState::Scanning: break;
-            case WifiState::Failed: state = "Connection failed"; detail = "Check the network name and password"; break;
-            case WifiState::TimedOut: state = "Timed out"; break;
-            case WifiState::Disconnected: state = "Connection lost"; break;
-            case WifiState::Connecting: state = "Connecting..."; detail = "Waiting for an IP address"; primary = "Cancel"; break;
+            case WifiState::Failed: state = Ark::tr("Connection failed","Ошибка подключения"); detail = Ark::tr("Check the network name and password","Проверьте имя сети и пароль"); break;
+            case WifiState::TimedOut: state = Ark::tr("Timed out","Время истекло"); break;
+            case WifiState::Disconnected: state = Ark::tr("Connection lost","Связь потеряна"); break;
+            case WifiState::Connecting: state = Ark::tr("Connecting...","Подключение..."); detail = Ark::tr("Waiting for an IP address","Получение IP-адреса"); primary = Ark::tr("Cancel","Отмена"); break;
             case WifiState::Connected:
-                state = "Connected";
-                primary = "Disconnect";
-                secondary = "Ping gateway";
+                state = Ark::tr("Connected","Подключено");
+                primary = Ark::tr("Disconnect","Отключить");
+                secondary = Ark::tr("Ping gateway","Проверить шлюз");
                 snprintf(line, sizeof line, "%s   /   %ld dBm", net.ip().toString().c_str(), (long)net.rssi());
                 switch (net.pingState()) {
-                    case PingState::Pending: secondary = "Pinging..."; break;
-                    case PingState::Reply: snprintf(line, sizeof line, "Gateway replied in %lu ms", (unsigned long)net.pingMs()); break;
-                    case PingState::Timeout: detail = "No reply from the gateway"; line[0] = 0; break;
-                    case PingState::Error: detail = "Ping failed"; line[0] = 0; break;
+                    case PingState::Pending: secondary = Ark::tr("Pinging...","Проверка..."); break;
+                    case PingState::Reply: snprintf(line, sizeof line, Ark::tr("Gateway replied in %lu ms","Шлюз ответил за %lu мс"), (unsigned long)net.pingMs()); break;
+                    case PingState::Timeout: detail = Ark::tr("No reply from the gateway","Шлюз не отвечает"); line[0] = 0; break;
+                    case PingState::Error: detail = Ark::tr("Ping failed","Ошибка проверки"); line[0] = 0; break;
                     default: break;
                 }
                 break;
@@ -95,10 +95,10 @@ void Radios::drawStatus() {
         if (!line[0]) snprintf(line, sizeof line, "%s", detail);
     } else {
         const auto& bt = os.bluetooth;
-        state = bt.connected() ? "Client connected" : bt.enabled() ? "Listening" : "Off";
-        primary = bt.enabled() ? "Turn off" : "Turn on";
-        if (bt.connected()) secondary = "Send hello";
-        snprintf(line, sizeof line, "%s   /   Device name: ArkOS", bt.transport());
+        state = bt.connected() ? Ark::tr("Client connected","Клиент подключён") : bt.enabled() ? Ark::tr("Listening","Ожидание") : Ark::tr("Off","Выкл.");
+        primary = bt.enabled() ? Ark::tr("Turn off","Выключить") : Ark::tr("Turn on","Включить");
+        if (bt.connected()) secondary = Ark::tr("Send hello","Приветствие");
+        snprintf(line, sizeof line, Ark::tr("%s   /   Device name: ArkOS","%s   /   Имя: ArkOS"), bt.transport());
     }
     os.display.fillRoundRect(14, 46, 292, 89, 12, Card);
     label(state, 160, 76, Mint, Card, MC_DATUM, 4);
@@ -153,12 +153,12 @@ void Radios::tap(int x, int y) {
         auto& bt = os.bluetooth;
         if (x < 160 && bt.connected()) {
             static const uint8_t hello[] = "Hello from ArkOS!\r\n";
-            _notice = bt.write(hello, sizeof hello - 1) ? "Message queued" : "Could not send message";
+            _notice = bt.write(hello, sizeof hello - 1) ? Ark::tr("Message queued","Сообщение в очереди") : Ark::tr("Could not send message","Ошибка отправки");
         } else if (bt.enabled()) bt.stop();
-        else if (!bt.start()) _notice = "Bluetooth could not start";
+        else if (!bt.start()) _notice = Ark::tr("Bluetooth could not start","Ошибка запуска Bluetooth");
     } else if (os.wifi.connected() && x < 160) {
         if (os.wifi.pingState() == PingState::Pending) return;
-        if (!os.wifi.ping(os.wifi.gateway())) _notice = "Gateway unavailable";
+        if (!os.wifi.ping(os.wifi.gateway())) _notice = Ark::tr("Gateway unavailable","Шлюз недоступен");
     } else if (os.wifi.connected() || os.wifi.state() == WifiState::Connecting) {
         os.wifi.disconnect();
     } else {
@@ -177,12 +177,12 @@ void Radios::drawField(bool heading) {
     if (os.display.fontLoaded) os.display.unloadFont();
     if (heading) {
         os.display.fillRect(0, 0, 66, 40, Background);
-        label(secret ? "< Key" : "SSID", 12, 20, Mint, Background, ML_DATUM);
+        label(secret ? Ark::tr("< Key","< Ключ") : "SSID", 12, 20, Mint, Background, ML_DATUM);
     }
     os.display.fillRect(66, 11, 210, 18, Background);
     const size_t length = strlen(secret ? _password : _ssid);
-    char text[40];
-    if (!length) snprintf(text, sizeof text, "%s", secret ? "Blank for open Wi-Fi" : "Network name");
+    char text[48];
+    if (!length) snprintf(text, sizeof text, "%s", secret ? Ark::tr("Blank for open Wi-Fi","Для открытой - пусто") : Ark::tr("Network name","Имя сети"));
     else if (secret) snprintf(text, sizeof text, "%.*s  (%u)", (int)min(length, size_t(16)), "****************", (unsigned)length);
     else {
         const char* visible = _ssid;
@@ -208,8 +208,8 @@ void Radios::drawKeyboard(const char* previous) {
         button(x,y,KeySize,KeySize,label);
         if (layout[i]=='`') grave(x+14,y+16,Highlight);
     }
-    const char* actions[] = {_caps && !_symbols ? "abc" : "ABC", _symbols ? "abc" : "!@#", "Space", "Del",
-                            _page == Page::Ssid ? "Next" : "Join"};
+    const char* actions[] = {_caps && !_symbols ? "abc" : "ABC", _symbols ? "abc" : "!@#", Ark::tr("Space","Пробел"), Ark::tr("Del","Стереть"),
+                            _page == Page::Ssid ? Ark::tr("Next","Далее") : Ark::tr("Join","Войти")};
     for (int i = 0; i < 5; ++i) {
         if (previous && (i == 2 || i == 3)) continue;
         button(i * 64, KeyY + 4 * KeySize, 64, KeySize, actions[i], i == 4);
@@ -250,7 +250,7 @@ void Radios::key(int x, int y) {
                     _caps = _symbols = false;
                     drawKeyboard(previous);
                 } else {
-                    if (!os.wifi.connect(_ssid, _password)) _notice = "Could not start connection";
+                    if (!os.wifi.connect(_ssid, _password)) _notice = Ark::tr("Could not start connection","Не удалось подключиться");
                     memset(_password, 0, sizeof _password);
                     _page = Page::Wifi;
                     drawStatus();

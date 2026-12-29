@@ -2,11 +2,16 @@
 import hashlib
 from pathlib import Path
 import queue
+import sys
 import threading
 import time
 
 import serial
 from serial.tools import list_ports
+
+if not getattr(sys, 'frozen', False):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
+from ark_locale import tr
 
 
 class Rejected(Exception):
@@ -15,7 +20,7 @@ class Rejected(Exception):
 
 def request(port, command, timeout=4):
     if not command.isascii() or not command.isprintable() or len(command)>215:
-        raise Rejected('Use a single ASCII command, up to 215 characters.')
+        raise Rejected(tr('Use a single ASCII command, up to 215 characters.', 'Введите одну команду ASCII длиной до 215 символов.'))
     port.write(('SYA:'+command+'\n').encode('ascii'))
     deadline=time.monotonic()+timeout
     items={}
@@ -28,7 +33,7 @@ def request(port, command, timeout=4):
         if line.startswith('SYA:ITEM ') and '=' in line and len(items)<64:
             path,value=line[9:].split('=',1)
             items[path]=value
-    raise TimeoutError('ArkOS did not reply. Check USB and close other serial tools.')
+    raise TimeoutError(tr('ArkOS did not reply. Check USB and close other serial tools.', 'ArkOS не отвечает. Проверьте USB и закройте другие программы, использующие порт.'))
 
 
 def discover(port, listening=lambda:True):
@@ -58,20 +63,20 @@ def upload(port, path, progress):
         kind='firmware'
     limit={'apa':8192,'adesk':16384,'firmware':0x640000}.get(kind,0)
     if not limit or not path.is_file():
-        raise Rejected('Choose a valid .apa, .adesk or matching -app.bin file.')
+        raise Rejected(tr('Choose a valid .apa, .adesk or matching -app.bin file.', 'Выберите корректный файл .apa, .adesk или подходящий -app.bin.'))
     try:
         with path.open('rb') as stream:
             data=stream.read(limit+1)
     except OSError as exc:
         raise Rejected(str(exc)) from exc
     if not 0<len(data)<=limit:
-        raise Rejected(f'The file must contain 1 to {limit} bytes.')
+        raise Rejected(tr(f'The file must contain 1 to {limit} bytes.', f'Размер файла должен быть от 1 до {limit} байт.'))
     if kind=='firmware':
         info=request(port,'tree')[1].get('/system/firmware','')
         if not info.endswith(' A/B') or info[:-4].encode() not in data or data[0]!=0xe9:
-            raise Rejected('No second OTA slot or wrong board. Use the matching ArkOS app image.')
+            raise Rejected(tr('No second OTA slot or wrong board. Use the matching ArkOS app image.', 'Нет второго раздела OTA или выбрана другая плата. Используйте подходящий образ ArkOS.'))
     elif not data.startswith(b'-- ArkApp/1|' if kind=='apa' else b'-- ArkOS/2|'):
-        raise Rejected('The package header does not match its extension.')
+        raise Rejected(tr('The package header does not match its extension.', 'Заголовок пакета не соответствует расширению.'))
     request(port,'manage')
     request(port,f'begin {kind} {len(data)}',30)
     percent=-1
@@ -81,7 +86,7 @@ def upload(port, path, progress):
             reply,_=request(port,'data '+chunk.hex())
             end=start+len(chunk)
             if reply!=str(end):
-                raise Rejected('Unexpected transfer offset. Upload stopped.')
+                raise Rejected(tr('Unexpected transfer offset. Upload stopped.', 'Ошибка смещения. Передача остановлена.'))
             if end*100//len(data)!=percent:
                 percent=end*100//len(data)
                 progress(percent)
@@ -129,7 +134,7 @@ class Connection(threading.Thread):
                         continue
                 self.emit('tree',request(port,'tree')[1])
             except Rejected as exc:
-                self.emit('log','Error: '+str(exc))
+                self.emit('log',tr('Error: ', 'Ошибка: ')+str(exc))
                 self.emit('tree',request(port,'tree')[1])
             finally:
                 self.emit('done',None)
@@ -139,7 +144,7 @@ class Connection(threading.Thread):
             try:
                 ports=sorted(p.device for p in list_ports.comports() if p.vid is not None)
             except OSError as exc:
-                self.emit('log',f'USB scan failed: {exc}')
+                self.emit('log',tr(f'USB scan failed: {exc}', f'Ошибка поиска по USB: {exc}'))
                 self.stop.wait(3)
                 continue
             self.emit('ports',ports)

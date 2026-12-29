@@ -28,6 +28,7 @@ bool checkSource(const char* data, size_t size, bool* lowMemory=nullptr);
 const char* warning();
 void stopShell();
 bool redraw();
+bool onDesktop();
 bool dispatch(const Ark::Event& e);
 bool frame(uint32_t now);
 bool startApplication(const char* data, size_t size);

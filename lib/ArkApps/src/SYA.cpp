@@ -1,8 +1,9 @@
 #include "Runtime.h"
 #include "Launcher.h"
 #include "Store.h"
+#include "Updates.h"
 #include <Firmware.h>
-#include <Preferences.h>
+#include <Storage.h>
 
 namespace Desk {
 using namespace Ark;
@@ -29,7 +30,7 @@ int digit(char c) {
     return c>='a' && c<='f'?c-'a'+10:-1;
 }
 void describe(const char* ns,const char* key,const char* name) {
-    Preferences nv;
+    Records nv;
     if (!nv.begin(ns,true,"desks")) return;
     const size_t bytes=nv.getBytesLength(key);
     char backup[16]; snprintf(backup,sizeof backup,"prev_%s",key);
@@ -41,6 +42,7 @@ void describe(const char* ns,const char* key,const char* name) {
 
 void Runtime::tree() {
     Serial.printf("SYA:ITEM /system/version=%s\n",ARKOS_VERSION);
+    Serial.printf("SYA:ITEM /system/storage=%s\n",Storage::name());
     Serial.printf("SYA:ITEM /system/firmware=%s %s\n",Firmware::target(),Firmware::dual()?"A/B":"single");
     Serial.printf("SYA:ITEM /system/image=%s\n",desk->name());
     Serial.printf("SYA:ITEM /system/init=%s\n",initMode==1?"custom":"RunRun");
@@ -56,7 +58,7 @@ void Runtime::tree() {
     ok("tree");
 }
 void Runtime::standby() {
-    if (stage==Stage::Maintenance) Boot::show(Boot::Screen::Found,"SYA! maintenance. Restart ArkOS from your PC to resume.");
+    if (stage==Stage::Maintenance) Boot::show(Boot::Screen::Found,Ark::tr("SYA! maintenance. Restart ArkOS from your PC to resume.","Обслуживание SYA! Для продолжения перезапустите ArkOS с ПК."));
     else if (stage==Stage::Dark) os.display.fillScreen(0);
 }
 void Runtime::abortTransfer() {
@@ -117,6 +119,9 @@ void Runtime::command(char* input) {
         return;
     }
     if (!strcmp(input,"manage")) {
+        if (Updates::state()==Updates::State::Writing || Updates::state()==Updates::State::Complete) {
+            error("Wi-Fi update active"); return;
+        }
         if (stage==Stage::Found) { error("Wait for the black screen"); return; }
         if (stage==Stage::Desktop) {
             if (trial || launcher.active() || desk->busy()) { error("Close Apps or wait for startup/download"); return; }

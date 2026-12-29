@@ -12,7 +12,8 @@ from images import ROOT, DIST, ProjectConfig, target
 from sources import project_sources
 
 
-def check_partitions(table, capacity, app_size, packages):
+def check_partitions(table, capacity, app_size, packages, dual4):
+    second = False
     end, app_found, desks = 0x9000, False, False
     for pos in range(0, len(table), 32):
         magic, typ, sub, offset, size = struct.unpack_from('<HBBII', table, pos)
@@ -25,13 +26,17 @@ def check_partitions(table, capacity, app_size, packages):
         if typ == 0 and sub == 0x10:
             assert offset == 0x10000 and app_size <= size
             app_found = True
+        if typ==0 and sub==0x11:
+            assert offset%65536==0 and app_size<=size
+            second=True
         if table[pos+12:pos+28].rstrip(b'\0')==b'desks':
             assert (typ,sub,size)==(1,2,0x20000)
-            assert offset=={4:0x310000,8:0x670000,16:0xc90000}[capacity>>20]
+            assert offset=={4:0x3b0000 if dual4 else 0x310000,8:0x670000,16:0xc90000}[capacity>>20]
             desks=True
     else:
         raise ValueError('Missing partition checksum')
     assert app_found and end == capacity and desks==packages
+    assert second == (dual4 or capacity>4<<20)
 
 
 def check(config, env, version):
@@ -50,11 +55,15 @@ def check(config, env, version):
     if len(local_home) > 3:
         assert local_home not in blob.lower().replace(b'\\', b'/'), f'Local path embedded in {env}'
     assert version.encode()+b'\0' in firmware, 'stale version'
+    prefix = f'ArkOS-{desktop}-'
+    assert ('ArkOS-board:'+base.removeprefix(prefix)+';').encode() in firmware[:0x40000], 'board ID missing in detection window'
     assert set(blob[0x9000:0xe000]) == {255}
     for pos, path in ((offset,build/'bootloader.bin'), (0x8000,build/'partitions.bin'),
                       (0xe000,packages/'framework-arduinoespressif32/tools/partitions/boot_app0.bin')):
         assert blob[pos:pos+path.stat().st_size] == path.read_bytes(), path
-    check_partitions((build/'partitions.bin').read_bytes(), mb<<20, len(firmware), desktop!='Minimal')
+    flags=' '.join(config.get(section,'build_flags')).split()
+    dual4='-DARKOS_DUAL4' in flags
+    check_partitions((build/'partitions.bin').read_bytes(), mb<<20, len(firmware), desktop!='Minimal',dual4)
     for part in (app, build/'bootloader.bin'):
         head = part.read_bytes()[:24]
         assert head[0] == 0xe9 and 1 << (head[3] >> 4) == mb, (env,head.hex())
@@ -64,14 +73,16 @@ def check(config, env, version):
         assert info.count('(valid)') == 2, info
     nm = packages/('toolchain-xtensa-'+chip)/'bin'/('xtensa-'+chip+'-elf-nm'+('.exe' if os.name=='nt' else ''))
     symbols = subprocess.check_output([nm,'-C',build/'firmware.elf'],text=True,errors='replace')
-    stick = 'stick' in env
+    stick = '-DARKOS_STICK=1' in ' '.join(config.get(section, 'build_flags')).split()
     assert 'Ark::Boot::poll(' in symbols and b'Safe mode is loading' in firmware and b'Error code: K01' in firmware
+    assert 'Ark::loadLanguage()' in symbols and 'Запуск безопасного режима'.encode() in firmware, 'missing Russian UI'
     assert ('Aurora::begin()' in symbols) == ('ark_font_m11' in symbols) == (desktop=='Aurora')
     assert ('lua_newstate' in symbols) == (desktop!='Minimal')
     if desktop!='Minimal':
+        assert 'Язык: RUS'.encode() in firmware and b'Language: ENG' in firmware
         assert 'Desk::launcher' in symbols and b'https://urlsafe.github.io/ArkOS/apps/' in firmware
         assert all(s in firmware for s in (b'SYA:BEACON ArkOS/1',b'[RunRun]',b'[ZsaSH]',b'No Desk selected'))
-        if mb>4:
+        if mb>4 or dual4:
             assert ' T verifyRollbackLater' in symbols and 'esp_ota_mark_app_invalid_rollback_and_reboot' in symbols
             assert b'ArkOS-target:single-slot;' not in firmware
         else:
@@ -80,6 +91,7 @@ def check(config, env, version):
     if desktop=='Installer':
         assert b'desks\0' in (build/'partitions.bin').read_bytes()
         assert (ROOT/'desktops/minimalaurora.adesk').read_bytes()+b'\0' in firmware, 'stale recovery shell'
+        assert (ROOT/'desktops/easywave.adesk').read_bytes()+b'\0' in firmware, 'stale EasyWave'
         assert b'-- ArkOS/2|aurora|' not in firmware
         assert b'https://urlsafe.github.io/ArkOS/desktops/v3/' in firmware and b'/arkos-desktops/v3/' in firmware
     assert ('Minimal::begin()' in symbols) == (desktop=='Minimal')
@@ -89,8 +101,9 @@ def check(config, env, version):
     assert 'Ark::Weather::poll' in symbols and '_binary_x509_crt_bundle_start' in symbols
     if desktop != 'Minimal':
         assert 'Ark::Audio::monitor' in symbols and b'This is test!' in firmware
-        assert ('NimBLEDevice::init(' in symbols) == (chip=='esp32s3')
-        assert ('BluetoothSerial::begin(' in symbols) == (chip=='esp32')
+        ble=chip=='esp32s3' or '-DARKOS_BLE' in flags
+        assert ('NimBLEDevice::init(' in symbols) == ble
+        assert ('BluetoothSerial::begin(' in symbols) != ble
     print(f'{env}: {chip}, {mb} MB, {desktop}, {len(firmware)} app bytes, verified',flush=True)
     return [app,full]
 

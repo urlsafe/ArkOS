@@ -1,10 +1,14 @@
 # Hardware and flashing
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 **Early alpha.** These are build targets. Physical tests on each revision are still required. Read the board markings and schematic before choosing an [image](../README.md#choose-a-firmware-image). Match the SoC, flash size, display bus, controller, touch chip and pin assignments. A matching screen diagonal alone is insufficient.
 
 ## CYD and E32R28T
 
-ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash and DIO at 40 MHz. Installer, Aurora and MA use [desks4.csv](../include/desks4.csv). Only the Minimal example uses `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
+ESP32-2432S028R (CYD) and E32R28T use a classic ESP32, 4 MB flash and DIO at 40 MHz. Installer uses [dual4.csv](../include/dual4.csv), Aurora and MA use [desks4.csv](../include/desks4.csv), and Minimal uses `huge_app.csv`. The TFT is 320 × 240 in landscape. Select ILI9341 or ST7789 according to the actual panel. XPT2046 is a resistive controller on a separate GPIO bus.
 
 | Function | ESP32 GPIO |
 |---|---|
@@ -53,6 +57,36 @@ Connect a BMP280 or BME280 before reset. Use 3.3 V logic, common ground and pull
 
 After the SafeMod selection window the driver probes `0x76` and `0x77` at 100 kHz. It reads chip ID register `0xD0` and accepts `0x58` (BMP280) or `0x60` (BME280). It writes `0x27` to `ctrl_meas` and checks the readback for temperature and pressure at 1× oversampling in normal mode. Unknown IDs receive no configuration. `ark.info('sensor')` reports the last successful name. This release uses the internet for weather. The sensor setup does not change the forecast source. There is no hot-plug scan. Sensor wiring and operation still require hardware tests.
 
+## microSD and experimental hardware
+
+Use 3.3 V SPI logic and a common ground. Confirm the schematic and avoid pins reserved for PSRAM, LCD and USB. Set all four `ARKOS_SD_CS`, `ARKOS_SD_CLK`, `ARKOS_SD_MOSI`, `ARKOS_SD_MISO` for custom builds. Standard M5Stick builds have no assigned SD pins.
+
+| GPIO | CS | CLK | MOSI | MISO |
+|---|---:|---:|---:|---:|
+| CYD / E32R28T | 5 | 18 | 23 | 19 |
+| ESP32-S3 SPI / S3 A/B | 40 | 39 | 38 | 47 |
+| ESP32 A/B | 13 | 14 | 4 | 34 |
+| StickC Plus2 + adapter | 33 | 26 | 32 | 36 |
+| Cardputer | 12 | 40 | 14 | 39 |
+| T-Embed | 39 | 40 | 41 | 38 |
+| Waveshare S3 LCD 1.47 | 38 | 36 | 35 | 37 |
+
+**StickC Plus2 with external microSD:** choose `arkos_stickc_plus2_sd` only with a dedicated 3.3 V SPI reader. Use HAT pins G26 and G36 (G36/G25 pad, keep G25 high impedance), Grove G32/G33 and common ground. Never apply Grove 5 V to a bare card. This profile reserves Grove even if mounting fails. External I²C, GPS and IR receive are disabled. The onboard IR emitter remains available. The wiring is experimental. The standard `arkos_stickc_plus2` profile uses internal flash.
+
+Experimental: original Cardputer (not ADV), original T-Embed, Waveshare 1.47 with external B on GPIO4, StickC Plus, and generic ST7789 boards with active-low A/B. See `include/Button_Setup.h`. Check pin conflicts before testing. Boot also reads device IDs for MPU6050/9250, LIS3DH, ADXL345, VL53L0X, MAX3010x and LSM6DS3. In Tools, GPS reads NMEA RMC, infrared counts edges or sends eight test pulses, SPI tests query nRF24L01/CC1101 and stop when microSD owns the bus.
+
+The external microSD Plus2 profile uses **BLE UART instead of SPP** to leave IRAM for SDSPI, M5Unified and Wi-Fi. Physical wiring and power tests are still required.
+
+For other development boards, [boards.csv](boards.csv) lists **187 PlatformIO definitions**, not 187 tested devices. `tools/boards.py` creates an experimental Installer for an external **ST7789 135×240**, two active-low buttons, microSD and a shared I²C/GPS/IR connector. Built-in displays, cameras, keyboards, battery controllers and vendor pin maps are not automatically supported. Select the exact ID and assign every pin from its schematic; disconnect conflicting onboard peripherals. ESP32-C3/C6, ESP32-S2 and other architectures are excluded. The upstream ID `sparkfun_esp32s2_thing_plus_c` identifies the classic ESP32 Thing Plus C despite its name.
+
+```sh
+python tools/boards.py
+python tools/boards.py --check
+python tools/boards.py esp32dev --pins 23,18,21,19,22,25,32,33,27,26,13,14,4,34 --build -j 1
+```
+
+GPIO order: `MOSI,SCLK,CS,DC,RST,BL,A,B,AUX_RX,AUX_TX,SD_CS,SD_CLK,SD_MOSI,SD_MISO`. Optional final pins: `RADIO_CS,RADIO_CLK,RADIO_MOSI,RADIO_MISO` for a **separate** connector. The generator rejects duplicates, reserved flash/PSRAM/USB pins and input-only pins used as outputs. It cannot detect board-specific onboard connections, voltage levels or strap resistor conflicts. Check those before power-on. Generated `.ini`, `.h` and application `.bin` stay in `.pio/`. The board marker includes the pin-map hash. There is no automatic upload or public OTA feed; use the generated PlatformIO environment for first flashing and matching SYA! application updates. Standard BinInstaller images do not support a custom pin map.
+
 ## Flash layout
 
 | Component | Classic ESP32 | ESP32-S3 |
@@ -63,11 +97,11 @@ After the SafeMod selection window the driver probes `0x76` and `0x77` at 100 kH
 | Initial OTA data (`boot_app0.bin`) | `0xe000` | `0xe000` |
 | First application | `0x10000` | `0x10000` |
 
-The 4 MB layout has one 3 MiB app partition. The 8 MB layout has two `0x330000` slots and the 16 MB layout has two `0x640000` slots. A full image includes padding between components and overwrites NVS in that range. Writing only `*-app.bin` requires a compatible existing bootloader, partition table and a boot selection pointing to the first slot.
+4 MB CYD Installer uses `dual4.csv`: two `0x1d0000` app slots at `0x10000` and `0x1e0000`. Classic standalone CYD, StickC Plus and ESP32 A/B builds have one slot. 8 and 16 MB targets use pairs of `0x330000` and `0x640000` slots respectively.
 
 ## Back up and flash
 
-**Installer, Aurora and MA use a dedicated package partition.** Back up the entire board, including any old SPIFFS volume. Install the full image at `0x0` when migrating. A 128 KiB NVS partition named `desks` occupies the start of the former filesystem at `0x310000` (4 MB), `0x670000` (8 MB) or `0xc90000` (16 MB). A merged file stops after the firmware, so a saved shell and apps can survive reflashing. Erasing this region removes all installed packages. After backing up, the command for the **4 MB Installer layout only** is `python -m esptool --port COM5 erase_region 0x310000 0x20000`. Check the matching [partition CSV](../include) before using any erase command.
+Back up the entire flash and microSD separately. The 128 KiB `desks` NVS partition starts at `0x3b0000` on dual-slot 4 MB CYD Installer, `0x310000` on older single-slot 4 MB layouts, `0x670000` on 8 MB and `0xc90000` on 16 MB. Never erase a region using offsets from another layout. A layout change requires the full image. Keep your packages before switching.
 
 Use a reliable USB data cable. Close serial monitors before flashing. These commands use esptool 4.x in a separate Python environment. Substitute your port and the exact file. On Linux the port may be `/dev/ttyUSB0` or `/dev/ttyACM0`.
 

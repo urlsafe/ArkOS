@@ -71,7 +71,8 @@ class TransportTest(unittest.TestCase):
             gui.send('set guard off')
             ask.assert_called_once()
         self.assertTrue(old.empty() and other.empty() and not gui.busy)
-        self.assertIn('connection changed',messages[-1])
+        from ark_locale import tr
+        self.assertIn(tr('connection changed','подключение изменилось'),messages[-1])
 
     def test_discovery(self):
         port=Port(); self.assertEqual(discover(port),'0.5.0-dev')

@@ -17,10 +17,12 @@ env.AddBuildMiddleware(sdk_file, '*esp32-hal-*.c')
 if env.GetProjectOption('custom_desktop') == 'Installer':
     folder = Path(env.subst('$BUILD_DIR')) / 'generated'
     folder.mkdir(parents=True, exist_ok=True)
-    source = Path(env.subst('$PROJECT_DIR')) / 'desktops/minimalaurora.adesk'
-    data = source.read_bytes()
+    source = Path(env.subst('$PROJECT_DIR')) / 'desktops'
     header = folder / 'Recovery.h'
-    code = 'static const char recovery[] = {' + ','.join(map(str, data)) + ',0};\n'
+    code = ''
+    for var, name in [('recovery','minimalaurora'), ('easywave','easywave')]:
+        data = (source/(name+'.adesk')).read_bytes()
+        code += f'static const char {var}[] = "' + ''.join(f'\\x{b:02x}' for b in data) + '";\n'
     if not header.exists() or header.read_text() != code:
         header.write_text(code, encoding='ascii')
     env.Append(CPPPATH=[str(folder)])

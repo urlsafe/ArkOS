@@ -2,7 +2,7 @@
 #include "Package.h"
 
 namespace Desk {
-// Slots are separate NVS blobs. A desktop change never rewrites an application.
+// Slots are separate records. A desktop change never rewrites an application.
 class Launcher {
 public:
     static constexpr int Capacity=6;
@@ -14,15 +14,17 @@ public:
     bool remove(int index);
     int count() const { return total; }
     const char* name(int i) const { return i>=0 && i<total ? installed[i].name : nullptr; }
+    const char* caption(int i,bool compact=false) const;
     void menu();
     void shop();
+    void tools(bool update=false);
     void launch(int index);
     bool active() const { return mode!=Mode::Closed; }
     void repaint();
     void event(const Ark::Event& e);
     void tick(uint32_t now);
 private:
-    enum class Mode { Closed, Library, Wait, Fetch, Catalog, Details, Remove, Message, Running };
+    enum class Mode { Closed, Library, Wait, Fetch, Catalog, Trust, Details, Remove, Message, Running, Tools };
     Mode mode=Mode::Closed;
     int total=0, first=0, focus=0, selected=0, pressed=-1;
     int slots[Capacity]{};

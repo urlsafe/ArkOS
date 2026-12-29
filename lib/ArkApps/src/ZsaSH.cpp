@@ -1,6 +1,6 @@
 #include "ZsaSH.h"
 #include "Store.h"
-#include <Preferences.h>
+#include <Storage.h>
 #include <memory>
 
 namespace Desk { namespace ZsaSH {
@@ -10,26 +10,26 @@ const char* space(const char* key) { return shell(key)?"arkdesk":"arkapps"; }
 size_t limit(const char* key) { return shell(key)?MaxFile:MaxApp; }
 void previous(const char* key,char* out) { snprintf(out,16,"prev_%s",key); }
 bool write(const char* key,const char* slot,const char* data,size_t size) {
-    Preferences nv;
+    Ark::Records nv;
     if (!nv.begin(space(key),false,"desks")) return false;
     const bool ok=nv.putBytes(slot,data,size)==size;
     nv.end(); return ok;
 }
 bool remove(const char* key,const char* slot) {
-    Preferences nv;
+    Ark::Records nv;
     if (!nv.begin(space(key),false,"desks")) return false;
     const bool ok=!nv.getBytesLength(slot) || nv.remove(slot);
     nv.end(); return ok;
 }
 enum class Read { Absent, Broken, Good, Error };
 Read read(const char* key,const char* slot,char* data,size_t& size) {
-    Preferences nv;
+    Ark::Records nv;
     if (!nv.begin(space(key),true,"desks")) return Read::Absent;
     size=nv.getBytesLength(slot);
     const bool ok=size && size<=limit(key) && nv.getBytes(slot,data,size)==size;
     nv.end();
     if (!size) return Read::Absent;
-    if (!ok) return size>limit(key)?Read::Broken:Read::Error;
+    if (!ok) return size>limit(key) || Ark::Storage::card()?Read::Broken:Read::Error;
     Profile p{};
     if (!parse(data,size,p,!shell(key))) return Read::Broken;
     bool lowMemory=false;
@@ -60,7 +60,7 @@ public:
     bool inspect() override {
         // A missing namespace is normal on first boot. Confirm the partition
         // itself can be opened before treating absent keys as empty slots.
-        Preferences nv;
+        Ark::Records nv;
         if (!nv.begin("arkapps",false,"desks")) return false;
         nv.end();
         if (!recover("active",false)) return false;

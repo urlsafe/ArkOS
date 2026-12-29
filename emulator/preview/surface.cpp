@@ -1,4 +1,5 @@
 // GPL-2.0-or-later. Off-screen RGB rendering, no window or display driver required.
+#ifdef _WIN32
 #include <windows.h>
 #include "Display.h"
 namespace {
@@ -76,3 +77,4 @@ void PreviewDisplay::fillRoundRect(int x,int y,int w,int h,int r,int c) {brush(c
 void PreviewDisplay::drawRoundRect(int x,int y,int w,int h,int r,int c) {pen(c); RoundRect(dc,x,y,x+w,y+h,2*r,2*r);}
 void PreviewDisplay::fillCircle(int x,int y,int r,int c) {brush(c); Ellipse(dc,x-r,y-r,x+r+1,y+r+1);}
 void PreviewDisplay::drawLine(int x,int y,int x2,int y2,int c) {pen(c); MoveToEx(dc,x,y,nullptr); LineTo(dc,x2,y2);}
+#endif

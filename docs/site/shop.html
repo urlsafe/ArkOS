@@ -1,20 +1,20 @@
 <main class="wrap utility" id="guide">
   <div class="status">ArkOS · .adesk</div>
-  <h1>Desktop shop</h1>
-  <p>Each .adesk is a Lua program that draws your desktop and handles input. Install one over Wi-Fi or download its source here. For Calculator and other .apa apps, open <a href="apps.html">ArkStore</a> on your board.</p>
-  <small>These desktops require the current Installer. For 0.4.0, use the Desktop shop on your device.</small>
-  <div id="catalog" data-url="{public}" aria-live="polite">Loading desktops…</div>
+  <h1>[[Desktop shop|Магазин оболочек]]</h1>
+  <p>[[Each .adesk is a Lua program that draws your desktop and handles input. Install one over Wi-Fi or download its source here. For Calculator and other .apa apps, open <a href="apps.html">ArkStore</a> on your board.|Файл .adesk — это программа на Lua, которая рисует рабочий стол и обрабатывает ввод. Установите оболочку по Wi-Fi или скачайте исходный код здесь. Калькулятор и другие приложения .apa можно установить через <a href="apps.html">ArkStore</a> на плате.]]</p>
+  <small>[[These desktops require the current Installer. For 0.4.0, use the Desktop shop on your device.|Для этих оболочек нужен актуальный Installer. В версии 0.4.0 откройте Desktop shop на устройстве.]]</small>
+  <div id="catalog" data-url="{public}" aria-live="polite">[[Loading desktops…|Загрузка оболочек…]]</div>
   <small role="status" id="shop-state"></small>
   <section id="transfer">
-    <h2>Send a desktop over USB</h2>
-    <p><a href="install.html">Install ArkOS</a> first. Stay in the Installer menu and close other serial connections. Choose a trusted .adesk file up to 16 KiB. Its code will run on your board and replace your saved desktop.</p>
+    <h2>[[Send a desktop over USB|Передача оболочки по USB]]</h2>
+    <p>[[<a href="install.html">Install ArkOS</a> first. Stay in the Installer menu and close other serial connections. Choose a trusted .adesk file up to 16 KiB. Its code will run on your board and replace your saved desktop.|Сначала <a href="install.html">установите ArkOS</a>. Оставьте меню Installer открытым и освободите последовательный порт. Выберите проверенный файл .adesk до 16 КиБ. Его код запустится на плате и заменит сохранённый рабочий стол.]]</p>
     <div class="install-actions">
-      <input id="local" type="file" accept=".adesk" aria-label="Local .adesk file">
-      <button type="button" class="solid" id="send" disabled>Connect &amp; send</button>
+      <input id="local" type="file" accept=".adesk" aria-label="[[Local .adesk file|Локальный файл .adesk]]">
+      <button type="button" class="solid" id="send" disabled>[[Connect &amp; send|Подключить и отправить]]</button>
     </div>
     <p id="transfer-state" role="status"></p>
   </section>
-  <h2>Share your own desktop</h2>
-  <p><a href="packages.html#create-a-shell">Write a shell in Lua</a>, test it over USB and <a href="packages.html#publish-a-desktop">submit it for review</a>.</p>
+  <h2>[[Share your own desktop|Публикация своей оболочки]]</h2>
+  <p><a href="packages.html#create-a-shell">[[Write a shell in Lua|Напишите оболочку на Lua]]</a>[[, test it over USB and |, проверьте её по USB и ]]<a href="packages.html#publish-a-desktop">[[submit it for review|отправьте на проверку]]</a>.</p>
 </main>
-<script src="shop.js" type="module"></script>
+<script src="{script}" type="module"></script>

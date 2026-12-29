@@ -1,6 +1,8 @@
 -- ArkApp/1|calculator|Calculator|ArkOS
 -- Immediate execution, up to nine input digits and six fractional result digits.
 local a=ark
+local ru=a.language and a.language()=='ru'
+local title=ru and 'Калькулятор' or 'Calculator'
 local keys={'C','+/-','%','/','7','8','9','*','4','5','6','-','1','2','3','+','0','.','Del','='}
 local bg,panel,fg,mint=0x090e1b,0x202b42,0xf6f9ff,0x66efd5
 local w,h,top=80,36,58
@@ -66,7 +68,7 @@ local digits={}
 for i=0,9 do digits[''..i]=i end
 local function show(n)
   current,history,places=n,{},-1
-  if not n then value,op,fresh='Error',nil,true return end
+  if not n then value,op,fresh=ru and 'Ошибка' or 'Error',nil,true return end
   local s=''
   for i=5,3,-1 do
     if s~='' then s=s .. n[i]//100 .. n[i]//10%10 .. n[i]%10
@@ -80,11 +82,11 @@ end
 local function readout()
   a.rect(0,0,a.w,top,bg)
   if a.stick then
-    a.text(5,3,'Calculator',mint)
-    a.text(94,3,'Hold A: home',fg)
+    a.text(5,3,title,mint)
+    a.text(94,3,ru and 'Удерживать A: домой' or 'Hold A: home',fg)
     a.text(5,14,value,fg,2)
   else
-    a.text(10,6,'Calculator',mint)
+    a.text(10,6,title,mint)
     a.rect(273,3,41,28,panel,6) a.text(288,9,'x',fg,2)
     a.text(10,29,value,fg,#value>13 and 2 or 3)
   end
@@ -96,7 +98,7 @@ local function button(i)
   local c=active and mint or i==20 and 0x226e75 or i%4==0 and 0x453881 or panel
   local scale=a.stick and 1 or 2
   a.rect(x+2,y+1,w-4,h-2,c,5)
-  a.text(x+w//2-#keys[i]*3*scale,y+h//2-4*scale,keys[i],active and bg or fg,scale)
+  a.text(x+w//2-#keys[i]*3*scale,y+h//2-4*scale,ru and keys[i]=='Del' and 'Удл' or keys[i],active and bg or fg,scale)
 end
 function draw()
   a.clear(bg) readout()

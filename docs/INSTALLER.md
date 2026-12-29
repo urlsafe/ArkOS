@@ -1,5 +1,9 @@
 # ArkOS-Installer and Lua desktops
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 An `.adesk` is a complete Lua source file. The author writes the drawing code, decides how controls work and can implement features inside the shell. [Ember](../desktops/ember.adesk) has a stopwatch. [Terminal](../desktops/terminal.adesk) has a command palette with a live status page. [Aurora](../desktops/aurora.adesk) draws its own splash, icons, wallpaper, weather card and bottom panel. You can change all of these without compiling or flashing firmware.
 
 The board runs the code locally. ArkOS owns the hardware, network services and system apps. The [native C++ guide](DESKTOP.md) covers adding drivers, new system capabilities and standalone firmware. Install only shells you trust: they can draw arbitrary interfaces and see input while they are active.
@@ -13,11 +17,11 @@ The board runs the code locally. ArkOS owns the hardware, network services and s
 
 ## Startup and SafeMod
 
-All 20 firmware targets start with white Hobbes lettering on black. Use **BOOT** on a touch board or **A** on a Stick. Release between presses and keep successive presses within 750 ms. For early recovery, start pressing as soon as Check appears. ArkOS reserves the first 600 ms for input before accessing flash. Holding BOOT through reset can enter the ROM downloader.
+All 26 firmware targets start with white Hobbes lettering on black. Use **BOOT** on a touch board or **A** on a Stick. Release between presses and keep successive presses within 750 ms. For early recovery, start pressing as soon as Check appears. ArkOS reserves the first 600 ms for input before accessing flash. Holding BOOT through reset can enter the ROM downloader.
 
 1. **Check** (at least 1.2 s): ArkOS checks the CPU information, flash capacity, heap integrity, display geometry and Installer partition, verifies the running application with ESP-IDF and checks the stored source header and Lua syntax. No Lua statements run here. A blank desktop slot is normal. Press **three times** if verification stalls. This skips remaining preflight work, external sensor configuration and Installer auto-start for this boot. It leaves the saved file intact. A flash read already in progress can finish in the background.
 2. **ArkOS** (1.5 s): press **twice** to enter **SafeMod**. Otherwise ArkOS checks the [optional sensor bus](HARDWARE.md#optional-i2c-sensors), starts the system services and registered modules, then runs [RunRun and ZsaSH](SYA.md#startup-and-recovery) on package hosts. First boot adds a three-second **hi** and **Setting Aurora** before the desktop or Installer menu.
-3. **SafeMod** stays in a native read-only diagnostic view until reset. It shows the version and free memory. It never launches the saved shell, Installer, USB receiver, network services or optional drivers, and does not mount an SD card or save any files. Reset to leave. To replace a bad shell, triple-press during Check on the next boot and select MinimalAurora.
+3. **SafeMod** stays in a native read-only diagnostic view until reset. It shows the version and free memory. It never launches the saved shell, Installer, USB receiver, network services or optional drivers, and does not save files or migrate data (Check may already have mounted the card for reading). Reset to leave. To replace a bad shell, triple-press during Check on the next boot and select MinimalAurora.
 
 | First boot · 3 seconds | Preparing the desktop |
 |:---:|:---:|
@@ -42,11 +46,12 @@ At a kernel or hardware fault, press twice for SafeMod. Confirmed faults stop no
 | **Ember** | **Terminal** |
 | ![Ember stopwatch](screenshots/lua-ember.png) | ![Terminal command palette](screenshots/lua-terminal.png) |
 
-- **Aurora** downloads the shell over Wi-Fi. Tap or press BOOT during the splash to skip it. On Stick press A.
-- **MinimalAurora** runs the [offline recovery shell](../desktops/minimalaurora.adesk) embedded in the firmware. It opens immediately and skips animations. Both desktops support [ArkStore and .apa apps](APPS.md).
+- **EasyWave** is the first offline choice. [Using the carousel](START.md).
+- **Aurora (Old)** in Desktop shop downloads the shell over Wi-Fi. Tap or press BOOT during the splash to skip it. On Stick press A.
+- **MinimalAurora (Old)** runs the [offline recovery shell](../desktops/minimalaurora.adesk) embedded in the firmware. It opens immediately and skips animations. Both desktops support [ArkStore and .apa apps](APPS.md).
 - **Desktop shop** lists the official and community shells. Use **Next page** to cycle through groups of three. Select a name to download, start and save it.
-- **Wi-Fi setup** scans for 2.4 GHz networks. Pick a network to open its password field, enter the key and select **Join**. **Rescan** refreshes the list; **Hidden** opens manual entry. If an online install opened setup, it resumes on connection. Wi-Fi credentials stay in RAM. The clock and [weather services](API.md#clock-and-weather) start when connected.
-- **Resume** reloads your active shell from flash. ZsaSH can retain one previous version. Keep independent copies of your desktops.
+- **Wi-Fi setup** scans for 2.4 GHz networks. Pick a network to open its password field, enter the key and select **Join**. **Rescan** refreshes the list; **Hidden** opens manual entry. If an online install opened setup, it resumes on connection. Saved Wi-Fi credentials use AES-256-GCM; RAM mode skips saving. The clock and [weather services](API.md#clock-and-weather) start when connected.
+- **Resume** reloads your active shell from the current store. ZsaSH can retain one previous version. Keep independent copies of your desktops.
 
 | Choose a network | Enter its password |
 |:---:|:---:|
@@ -126,10 +131,11 @@ Touch events: `down`, `tap`, `cancel`, `left`, `right`, `swipedown`, `swipeup`, 
 | `ark.rect(x,y,w,h,rgb[,radius])` | Filled rectangle, optionally rounded. Radius is at most half the shorter side. |
 | `ark.circle(x,y,radius,rgb)` | Filled circle, centered at `x,y`. |
 | `ark.line(x1,y1,x2,y2,rgb)` | Single-pixel line between two points. |
-| `ark.text(x,y,value,rgb[,scale])` | Top-left aligned, transparent background, 6 × 8 cells at scale 1. Scales 1–4. Up to 96 bytes. Printable ASCII; other bytes become `?`. Labels clip on the right. Erase the old area before writing a shorter label. |
+| `ark.text(x,y,value,rgb[,scale])` | Top-left aligned, transparent background, 6 × 8 cells at scale 1. Scales 1–4. Up to 96 bytes of printable ASCII and Russian UTF-8. Labels clip on the right. Erase the old area before writing a shorter label. |
+| `ark.language()` / `ark.info('language')` | Returns `en` or `ru` for both desktops and apps. Read it in `draw()` after returning from Settings. For older hosts use `local ru = ark.language and ark.language() == 'ru'`. Lua `#` counts bytes. Keep package headers and command IDs in ASCII. |
 | `ark.info(key)` | `time`, `date`, `weather` return strings. `sensor` returns the last configured module name or `None`. `uptime` (seconds), `heap` (free bytes) and `volume` (percent) return integers. `wifi`, `bluetooth` and `synced` report connection, enabled radio and clock sync as booleans. |
 | `ark.info(key)` for appearance | `theme` is 0 (Aurora), 1 (Midnight) or 2 (Ember). `widgets` is a boolean; `brightness` is 20–100 in percent. Read them again in `draw()`. |
-| `ark.smooth(x,y,value,fg,bg[,large])` | Optional on touch Installer. Draw up to 32 printable ASCII bytes. Test `if ark.smooth then` and fall back to `ark.text` on other hosts. An optional final background color on rounded rectangles and circles also enables smoothing here. |
+| `ark.smooth(x,y,value,fg,bg[,large])` | Optional on touch Installer. Up to 32 characters (64 bytes). Labels with Cyrillic use the bitmap font. Test `if ark.smooth then` and fall back to `ark.text` on other hosts. An optional final background color on rounded rectangles and circles also enables smoothing here. |
 | `ark.open(id)` | Desktop only. Request `apps`, `arkstore`, `notifications`, `settings`, `wifi`, `bluetooth`, `speaker`, `mic`, `weather`, `about` or `installer` from an event or timer. The last request runs after the callback returns. |
 | `ark.app(i)` / `ark.launch(i)` | Desktop only. Read an installed name by index (1–6) or `nil` for an empty position. Launch an existing index from an event or timer. Rebuild shortcuts from the current list on each `draw()`. |
 | `ark.after(ms)` | Replace the shell's one pending timer. Use 1–60,000 ms (minimum actual delay 16 ms), or zero to cancel. Timers pause while system apps own the screen; overdue work runs on return. |
@@ -153,7 +159,7 @@ The Web Serial client opens at 115200 baud. Each ASCII command ends with LF. Sen
 
 [Store.cpp](../lib/ArkApps/src/Store.cpp) uses fixed HTTPS origins, the ESP-IDF certificate bundle and no redirects. [Package.cpp](../lib/ArkApps/src/Package.cpp) parses the catalog and header. Installer checks ID, name, author, size and SHA-256 against the catalog. HTTPS and the publishing account protect the index. There are no independent author signatures. A USB hash verifies the transfer only.
 
-After verifying a candidate in RAM, Installer compiles it, runs its top-level code and calls `draw()` before writing the original source to `arkdesk/active` in the `desks` NVS partition. An invalid transfer, syntax error or failed first draw leaves the previous shell available through **Resume**. Errors in later events or timers stop the shell. ZsaSH attempts to restore the previous version before returning to Installer. Choose **Resume** or install MinimalAurora offline. For headless recovery see [SYA!](SYA.md).
+After verifying a candidate in RAM, Installer compiles it, runs its top-level code and calls `draw()` before writing the original source to `arkdesk/active` in the selected store. An invalid transfer, syntax error or failed first draw leaves the previous shell available through **Resume**. Errors in later events or timers stop the shell. ZsaSH attempts to restore the previous version before returning to Installer. Choose **Resume** or install MinimalAurora offline. For headless recovery see [SYA!](SYA.md).
 
 If an online install fails, check DNS, HTTPS and NTP (UDP 123). Wait for weather sync to finish. The board tries Supabase Storage first and falls back to GitHub Pages on transport or HTTP errors. The web shop uses the catalog on GitHub Pages first. Reload the catalog after an integrity error. Wi-Fi emulation in CYD Studio is limited; use offline setup or the automated UART scenario there.
 

@@ -1,12 +1,16 @@
 """CYD Studio — one isolated ESP32 per worker. SPDX-License-Identifier: GPL-2.0-or-later"""
 import hashlib
-import msvcrt
 import os
 from pathlib import Path
+import sys
+
+if not (Path(__file__).parent/'python312._pth').is_file():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
+from ark_locale import tr
 
 from cydemu.boards import get_board
 from cydemu.flashimg import FlashChip, FlashError, classify
-from cydemu.machine import Machine
+from cydemu.machine import Machine, QEMU_LIB
 
 
 BOARDS = {
@@ -14,15 +18,21 @@ BOARDS = {
     'ESP32-2432S028R   /   ST7789': 'esp32-2432s028r-st7789',
     'E32R28T   /   ILI9341': 'e32r28t',
     'E32R28T   /   ST7789': 'e32r28t-st7789',
+    'CYD 320x240  /  EasyWave · UI': 'wave',
+    'M5StickC Plus2  /  EasyWave · UI': 'stick-wave',
     'M5StickC Plus2  /  MA · UI': 'stickc-plus2',
     'M5StickS3  /  MA · UI': 'sticks3',
-    'ESP32-S3 16 МБ  /  MA · UI': 's3-16mb',
+    tr('ESP32-S3 16 MB  /  MA · UI', 'ESP32-S3 16 МБ  /  MA · UI'): 's3-16mb',
 }
 HERE = Path(__file__).resolve().parent
 PORTABLE = (HERE/'python312._pth').is_file()
 BASE = HERE.parent if PORTABLE else HERE
 IMAGES = BASE / 'firmware' if (BASE / 'firmware').is_dir() else BASE.parent / 'dist'
-STATE = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'ArkOS' / 'CYD Studio'
+state_home = Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')
+if sys.platform=='darwin': state_home=Path.home()/'Library/Application Support'
+if os.name=='nt': state_home=Path(os.environ['LOCALAPPDATA'])
+STATE = state_home / 'ArkOS' / 'CYD Studio'
+if os.name!='nt': BOARDS['CYD 320x240  /  MA · UI']='cyd-ui'
 
 
 def bundled(board, desktop='Aurora'):
@@ -40,18 +50,18 @@ def profile(path, fallback):
 
 def storage(image, board, root):
     if image.stem.lower().startswith('arkos-') and any(tag in image.stem.lower() for tag in ('-stick', '-s3-')):
-        raise FlashError('Нужен образ CYD. Профили M5Stick и ESP32-S3 требуют другой платы.')
+        raise FlashError(tr('Use a CYD image. M5Stick and ESP32-S3 profiles require different hardware.', 'Нужен образ CYD. Профили M5Stick и ESP32-S3 требуют другой платы.'))
     if not image.is_file() or image.stat().st_size > board['flash_size']:
-        raise FlashError('Выберите образ ESP32 размером до 4 МБ.')
+        raise FlashError(tr('Choose an ESP32 image up to 4 MB.', 'Выберите образ ESP32 размером до 4 МБ.'))
     blob = image.read_bytes()
     kind = classify(blob)
     if kind not in ('app', 'merged'):
-        raise FlashError('Нужен полный образ ESP32 или приложение .bin.')
+        raise FlashError(tr('Choose a full ESP32 image or an application .bin.', 'Нужен полный образ ESP32 или приложение .bin.'))
     header = 4096 if kind == 'merged' else 0
     if blob[header + 12:header + 14] != b'\0\0':
-        raise FlashError('Поддерживается классический ESP32 (WROOM-32).')
+        raise FlashError(tr('Only classic ESP32 (WROOM-32) is supported.', 'Поддерживается классический ESP32 (WROOM-32).'))
     if blob[header+3] >> 4 in (3, 4, 5, 6, 7):
-        raise FlashError('Размер flash в заголовке превышает 4 МБ этой платы.')
+        raise FlashError(tr('The flash size in the header exceeds the 4 MB on this board.', 'Размер flash в заголовке превышает 4 МБ этой платы.'))
     digest = hashlib.sha256(blob).hexdigest()[:24]
     folder = root / board['name'] / digest
     folder.mkdir(parents=True, exist_ok=True)
@@ -110,9 +120,15 @@ def run(conn, image, board_name, root, wifi=False):
         chip = storage(image, board, root)
         with (chip.dir / 'board.lock').open('a+b') as lock:
             try:
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                if os.name=='nt':
+                    import msvcrt
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError as exc:
-                raise RuntimeError('Этот образ уже запущен на такой же виртуальной плате.') from exc
+                raise RuntimeError(tr('This image is already running on the same virtual board.', 'Этот образ уже запущен на такой же виртуальной плате.')) from exc
             if not chip.exists() or not (chip.dir / 'ready').exists():
                 chip.flash(image, erase=True)
                 (chip.dir / 'ready').touch()
@@ -142,7 +158,7 @@ def service(conn, device):
         if op == 'read':
             s = device.status()
             if s['exited']:
-                raise RuntimeError('QEMU завершил работу.')
+                raise RuntimeError(tr('QEMU exited.', 'QEMU завершил работу.'))
             d = s['display']
             key = (d['draw_seq'], d['pixels_written'], s['backlight']['brightness'])
             frame = device.frame(backlight='scale') if key != frame_key else None
@@ -176,7 +192,7 @@ def service(conn, device):
             # Exact device-time test, independent of the PC's UI frame rate.
             points, hold, period = args
             if device.events_pending() or pointer.down:
-                conn.send(('notice', 'Дождитесь завершения предыдущего касания.'))
+                conn.send(('notice', tr('Wait for the previous touch to finish.', 'Дождитесь завершения предыдущего касания.')))
                 continue
             device.touch_series(points, hold, period)
             pointer.due = device.virtual_ms() + len(points) * period

@@ -1,13 +1,19 @@
 const one = selector => document.querySelector(selector);
+function keepSection() {
+  for (const link of document.querySelectorAll('.languages a')) link.hash = location.hash;
+}
+keepSection();
+window.addEventListener('hashchange', keepSection);
 const menu = one('.menu');
 if (menu) menu.onclick = () => {
   const open = one('nav').classList.toggle('open');
   menu.setAttribute('aria-expanded', String(open));
-  menu.textContent = open ? 'Close' : 'Menu';
+  menu.textContent = open ? tr('Close','Закрыть') : tr('Menu','Меню');
 };
 // Preserve links to README sections from the original single-page overview.
-if (one('.home') && sections.some(row => row[2] === 'overview.html' + location.hash)) {
-  location.replace('overview.html' + location.hash);
+const overview = tr('overview.html','overview.ru.html');
+if (one('.home') && sections.some(row => row[2] === overview + location.hash)) {
+  location.replace(overview + location.hash);
 }
 const dialog = one('dialog'), query = one('#query'), results = one('#results');
 function find() {
@@ -25,7 +31,7 @@ function find() {
     a.onclick = () => dialog.close();
     results.append(a);
   }
-  if (!matches.length) results.textContent = 'No results. Try a board name or service.';
+  if (!matches.length) results.textContent = tr('No results. Try a board name or service.', 'Ничего не найдено. Введите название платы или службы.');
   results.scrollTop = 0;
 }
 one('#search').onclick = () => {
@@ -50,13 +56,14 @@ document.addEventListener('keydown', event => {
 });
 if (navigator.clipboard) document.querySelectorAll('.codehilite').forEach(box => {
   const button = document.createElement('button');
-  button.textContent = 'Copy';
+  const copy = tr('Copy','Копировать');
+  button.textContent = copy;
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(box.querySelector('code').textContent);
-      button.textContent = 'Copied';
-    } catch { button.textContent = 'Select to copy'; }
-    setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+      button.textContent = tr('Copied','Скопировано');
+    } catch { button.textContent = tr('Select to copy','Выделите текст'); }
+    setTimeout(() => { button.textContent = copy; }, 1800);
   };
   box.append(button);
 });

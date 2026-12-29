@@ -9,6 +9,7 @@ class TouchDesktop : public Ark::Desktop {
 public:
     void onEvent(const Ark::Event& e) override;
     void tick(uint32_t now) override;
+    bool canPrompt() const override { return _screen==Screen::Home && !_notifications.visible() && _x<0; }
 protected:
     enum class Screen { Boot, Home, Menu, Settings, Wifi, Bluetooth, Speaker, Mic, Weather, About, Appearance };
     Screen _screen = Screen::Boot;

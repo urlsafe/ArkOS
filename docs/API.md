@@ -1,8 +1,14 @@
 # API reference
 
+> We recommend a microSD card of at least 512 MB for apps and other stored data.
+>
+> [Card setup and recovery](START.md)
+
 Include `<ArkOS.h>`. The public declarations are in [ArkOS.h](../lib/ArkOS/src/ArkOS.h). The singleton `Ark::os` owns the display and services. Call this API from the Arduino loop task. Background tasks should post results for the loop to consume. The [desktop tutorial](DESKTOP.md) shows a complete implementation.
 
 ## Kernel and modules
+
+`Ark::russian()` reports the current UI language. `Ark::tr(english, russian)` selects a label. `Ark::setRussian(bool)` returns false if saving fails and leaves the current language unchanged. Use `Ark::Text::draw(text, x, y, color)` for mixed ASCII and Russian UTF-8, and `Ark::Text::columns(text)` for the visible width in cells.
 
 | Member | Contract |
 |---|---|
@@ -40,7 +46,7 @@ The touch driver ignores new contact for 10 ms after a release. The shared keybo
 
 ## Wi-Fi and ping
 
-`os.wifi.connect(ssid, password, timeoutMs)` starts an asynchronous 2.4 GHz station connection. Defaults: `password = nullptr`, `timeoutMs = 15000`. SSID length is 1–32 bytes and the password limit is 64 bytes. The network may impose stricter rules. A true result means the request started. Wait for `WifiChanged` and check `connected()` before using the IP address. The driver disables persistence and automatic reconnect.
+`os.wifi.connect(ssid, password, timeoutMs)` starts an asynchronous 2.4 GHz station connection. Defaults: `password = nullptr`, `timeoutMs = 15000`. SSID length is 1–32 bytes and the password limit is 64 bytes. The network may impose stricter rules. A true result means the request started. Wait for `WifiChanged` and check `connected()` before using the IP address. Driver persistence is disabled. ArkOS saves up to four networks with AES-256-GCM after a successful connection. The key stays in NVS. RunRun calls `reconnect()` at boot. `forget()` removes all networks.
 
 - `scan()` starts an asynchronous scan while disconnected. `WifiChanged` signals transitions to `Scanning`, `Scanned` or `ScanFailed`. Read `count()` and `network(i)` for up to 16 distinct visible SSIDs in driver order. Copy names before the next scan. An invalid index returns `nullptr`.
 - Other `state()` values are `WifiState::Off`, `Connecting`, `Connected`, `Disconnected`, `Failed` and `TimedOut`. `disconnect()` also turns off the radio and requests cancellation of a pending ping.
@@ -75,8 +81,9 @@ Call `os.bluetooth.start("ArkOS")` on demand. `transport()` identifies the backe
 
 | Chip | Client and transport |
 |---|---|
-| ESP32 | Classic Bluetooth SPP terminal |
-| ESP32-S3 | BLE client with Nordic UART Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
+| ESP32 (except the BLE profiles below) | Classic Bluetooth SPP terminal |
+| CYD Installer / StickC Plus2 with microSD / generated custom builds | BLE UART peripheral |
+| ESP32-S3 | BLE UART peripheral with Nordic UART Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e` |
 
 For BLE, write to RX `6e400002-b5a3-f393-e0a9-e50e24dcca9e` and subscribe to notifications on TX `6e400003-b5a3-f393-e0a9-e50e24dcca9e`. The RX queue holds 256 bytes; excess input can be dropped. TX notifications use chunks of up to 20 bytes. `available()` reports buffered input, `read()` returns a byte or -1, and `write(const uint8_t*, size_t)` returns the number accepted. Handle short writes. `BluetoothChanged` does not signal individual bytes. Drain a bounded number in `tick()`.
 

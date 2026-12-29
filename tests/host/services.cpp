@@ -1,4 +1,5 @@
 #include <ArkOS.h>
+#include <Instruments.h>
 #include <internal/Touch.h>
 #include <WiFi.h>
 #include <esp_http_client.h>
@@ -58,4 +59,17 @@ int main(int argc, char** argv) {
         char s[60]; w.summary(s,sizeof s);
         printf("PASS: captured GeoJS and Open-Meteo responses: %s, offset %d\n",s,int(os.clock.offsetSeconds()));
     }
+    assert(!w.setLocal(99,0) && !w.setLocal(-8,100));
+    assert(w.setLocal(-8,71) && !w.refresh());
+    tick(1900000); assert(w.manual() && w.celsius()==-8 && std::string(w.conditions())=="Snow");
+    assert(w.setLocal(0,-1) && !w.manual());
+    char text[64];
+    assert(!os.clock.setLocal(123) && os.clock.setLocal(1704067200+86399));
+    os.clock.secondsStr(text,sizeof text); assert(!strcmp(text,"23:59:59"));
+    tick(1000); os.clock.secondsStr(text,sizeof text); assert(!strcmp(text,"00:00:00"));
+    assert(os.clock.manual() && !os.clock.offsetSeconds() && os.clock.setLocal(0));
+    char gps[]="$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A";
+    gps[1]='X'; assert(!Instruments::position(gps,text,sizeof text));
+    gps[1]='G'; assert(Instruments::position(gps,text,sizeof text) && !strcmp(text,"GPS 48.11730, 11.51667"));
+    puts("PASS: manual time, weather, validated GPS fix");
 }

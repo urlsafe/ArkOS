@@ -1,4 +1,5 @@
-"""CYD Studio for Windows x64. SPDX-License-Identifier: GPL-2.0-or-later"""
+"""CYD Studio. SPDX-License-Identifier: GPL-2.0-or-later"""
+import sys
 import argparse
 import codecs
 import ctypes
@@ -9,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import device
+from ark_locale import SD_NOTICE, tr
 import preview
 from cydemu.boards import get_board
 from cydemu.png import encode_png
@@ -18,6 +20,7 @@ BG, PANEL, CARD = '#000000', '#0c0c0c', '#1b1b1b'
 LINE, TEXT, DIM = '#303030', '#f5f5f5', '#aaaaaa'
 MINT, INK, GOLD = '#ffffff', '#000000', '#d4d4d4'
 FONT, MONO = 'Segoe UI', 'Consolas'
+if sys.platform!='win32': FONT, MONO = ('Helvetica', 'Menlo') if sys.platform=='darwin' else ('DejaVu Sans','DejaVu Sans Mono')
 SOURCE = device.BASE/'source' if device.PORTABLE else device.HERE.parent
 
 
@@ -79,7 +82,7 @@ class Studio:
         self.decoder = codecs.getincrementaldecoder('utf-8')('replace')
         root.title('ArkOS   /   CYD Studio')
         self.font_path = str(SOURCE/'tools/fonts/Poppins-SemiBold.ttf')
-        self.font_loaded = ctypes.windll.gdi32.AddFontResourceExW(self.font_path, 0x10, None)
+        self.font_loaded = sys.platform=='win32' and ctypes.windll.gdi32.AddFontResourceExW(self.font_path, 0x10, None)
         root.configure(bg=BG)
         root.geometry(f'{min(1180,root.winfo_screenwidth()-30)}x{min(752,root.winfo_screenheight()-86)}')
         root.minsize(870, 595 if self.compact else 685)
@@ -87,7 +90,7 @@ class Studio:
         self.toolbar()
         self.body()
         self.configure_sensor()
-        self.switch('Сигналы')
+        self.switch('signals')
         root.bind('<F2>', lambda e: self.send('boot'))
         root.bind('<F5>', lambda e: self.reset())
         for key,code in [('a',1),('b',2),('A',3),('B',4)]:
@@ -120,7 +123,7 @@ class Studio:
         self.file.pack(anchor='w')
         self.power = label(info, '', 13, DIM, anchor='w')
         self.power.pack(anchor='w')
-        button(top, 'Открыть .bin', self.open_image, True).pack(side='right', padx=(12, 20))
+        button(top, tr('Open .bin', 'Открыть .bin'), self.open_image, True).pack(side='right', padx=(12, 20))
         sty = ttk.Style()
         sty.theme_use('clam')
         self.root.option_add('*TCombobox*Listbox.background', CARD)
@@ -146,40 +149,40 @@ class Studio:
         tk.Frame(self.root, bg=LINE, width=1).pack(side='right',fill='y')
         tabs = self.tab_row = row(side, (3 if self.compact else 12, 2))
         self.pages, self.tabs = {}, {}
-        for name in ('Сигналы', 'Сенсор', 'UART'):
-            b = tk.Button(tabs, text=name, bg=PANEL, fg=DIM, activebackground=PANEL, activeforeground=TEXT,
+        for name, title in [('signals', tr('Signals', 'Сигналы')), ('sensor', tr('Touch', 'Сенсор')), ('UART', 'UART')]:
+            b = tk.Button(tabs, text=title, bg=PANEL, fg=DIM, activebackground=PANEL, activeforeground=TEXT,
                           command=lambda n=name: self.switch(n), bd=0, pady=9, cursor='hand2', font=(FONT,-15,'bold'))
             b.pack(side='left', expand=True, fill='x')
             self.tabs[name] = b
             self.pages[name] = tk.Frame(side, bg=PANEL)
         self.tab_rule = tk.Frame(side, bg=LINE, height=1)
         self.tab_rule.pack(fill='x')
-        self.signals(self.pages['Сигналы'])
-        self.sensor(self.pages['Сенсор'])
+        self.signals(self.pages['signals'])
+        self.sensor(self.pages['sensor'])
         self.console(self.pages['UART'])
         self.sim_page = tk.Frame(side,bg=PANEL)
         self.sim_name = label(self.sim_page,'',21,MINT,weight='bold')
         self.sim_name.pack(anchor='w',pady=(20,4))
-        label(self.sim_page,'MA   /   СИМУЛЯЦИЯ ИНТЕРФЕЙСА',14,GOLD,MONO).pack(anchor='w')
+        label(self.sim_page,tr('ArkOS   /   UI SIMULATION', 'ArkOS   /   СИМУЛЯЦИЯ ИНТЕРФЕЙСА'),14,GOLD,MONO).pack(anchor='w')
         self.help = label(self.sim_page,'',15,TEXT,wraplength=292,justify='left')
         self.help.pack(anchor='w',pady=(20,12))
         self.pad = tk.Frame(self.sim_page,bg=PANEL)
-        for i,caption in enumerate(('A    Выбрать','B    Вперёд','⇧ A    Назад / Домой','⇧ B    Назад по списку'),1):
+        for i,caption in enumerate((tr('A    Select', 'A    Выбрать'),tr('B    Next', 'B    Вперёд'),tr('⇧ A    Back / Home', '⇧ A    Назад / Домой'),tr('⇧ B    Previous item', '⇧ B    Назад по списку')),1):
             button(self.pad,caption,lambda n=i: self.stick_button(n),i==1).pack(fill='x',pady=3)
         self.sim_state = label(self.sim_page,'',14,MINT,MONO,justify='left')
         self.sim_state.pack(anchor='w',pady=(15,8))
-        label(self.sim_page,'Здесь работает версия MA для ПК. Радио, погода и звук имитируются. Выберите Ark Lab в Settings → Wi-Fi → Connect и нажмите Join, чтобы попробовать Calculator в локальном ArkStore.',
+        label(self.sim_page,tr('Radios, weather and audio are simulated. Select Ark Lab in Wi-Fi settings and tap Join to try Calculator in the local ArkStore.', 'Связь, погода и звук имитируются. Чтобы попробовать калькулятор из ArkStore, откройте настройки Wi-Fi и подключитесь к Ark Lab без пароля.'),
               14,DIM,wraplength=287,justify='left').pack(anchor='w',pady=6)
         tool = tk.Frame(self.root, bg=BG)
         tool.pack(side='bottom', fill='x', pady=10 if self.compact else 15, padx=20)
         tk.Frame(self.root,bg=LINE,height=1).pack(side='bottom',fill='x')
         self.zoom_btn = button(tool, f'LCD   {self.zoom}×', self.toggle_zoom)
         self.zoom_btn.pack(side='left')
-        button(tool, 'Снимок PNG', self.save).pack(side='left', padx=8)
-        button(tool, 'EN  /  Сброс', self.reset).pack(side='right')
+        button(tool, tr('Save PNG', 'Снимок PNG'), self.save).pack(side='left', padx=8)
+        button(tool, tr('EN  /  Reset', 'EN  /  Сброс'), self.reset).pack(side='right')
         self.boot_btn = button(tool, 'BOOT', lambda: self.send('boot'))
         self.boot_btn.pack(side='right', padx=8)
-        self.cursor = label(tool, 'ПКМ 28мс', 13, DIM, MONO)
+        self.cursor = label(tool, tr('RMB 28ms', 'ПКМ 28мс'), 13, DIM, MONO)
         self.cursor.pack(expand=True, fill='both')
         self.display = tk.Canvas(self.root, bg=BG, highlightthickness=0)
         self.display.pack(fill='both', expand=True)
@@ -188,27 +191,27 @@ class Studio:
         self.display.bind('<ButtonPress-3>', self.short_click)
         self.display.bind('<B1-Motion>', lambda e: self.pointer('move', e))
         self.display.bind('<Motion>', self.hover)
-        self.display.bind('<Leave>', lambda _: self.cursor.config(text='A / B' if self.stick else 'ПКМ 28мс'))
+        self.display.bind('<Leave>', lambda _: self.cursor.config(text='A / B' if self.stick else tr('RMB 28ms', 'ПКМ 28мс')))
         self.display.bind('<ButtonRelease-1>', lambda e: self.pointer('up', e))
 
     def signals(self, page):
         self.values = {}
         for heading, fields in [
-                ('ESP32   /   XTENSA', ['Время платы', 'Скорость', 'RGB LED', 'UART0']),
-                ('ДИСПЛЕЙ   /   SPI', ['Матрица', 'Подсветка', 'Пиксели', 'Данные TFT']),
-                ('XPT2046   /   GPIO 36', ['Касания', 'Удержание', 'Отсчёты АЦП', 'До записи LCD'])]:
+                ('ESP32   /   XTENSA', [tr('Board time', 'Время платы'), tr('Speed', 'Скорость'), 'RGB LED', 'UART0']),
+                (tr('DISPLAY   /   SPI', 'ДИСПЛЕЙ   /   SPI'), [tr('Panel', 'Матрица'), tr('Backlight', 'Подсветка'), tr('Pixels', 'Пиксели'), tr('TFT data', 'Данные TFT')]),
+                ('XPT2046   /   GPIO 36', [tr('Touches', 'Касания'), tr('Hold time', 'Удержание'), tr('ADC samples', 'Отсчёты АЦП'), tr('Until LCD write', 'До записи LCD')])]:
             label(page, heading, 13, MINT, MONO, 'bold').pack(anchor='w', pady=(7 if self.compact else 17, 5))
             for field in fields:
                 f = row(page, 0 if self.compact else 2)
                 label(f, field, 14, DIM).pack(side='left')
                 v = self.values[field] = label(f, '—', 15, TEXT, MONO)
                 v.pack(side='right')
-        label(page, 'После отпускания измеряется время до первого пикселя, записанного прошивкой.',
+        label(page, tr('Measures the time from release until the firmware writes its first pixel.', 'После отпускания измеряется время до первого пикселя, записанного прошивкой.'),
               13, DIM, wraplength=287, justify='left').pack(anchor='w', pady=14)
-        button(page, 'Перезапустить питание', self.start).pack(fill='x')
+        button(page, tr('Power cycle', 'Перезапустить питание'), self.start).pack(fill='x')
 
     def sensor(self, page):
-        label(page, 'КАЛИБРОВКА   /   12 БИТ', 13, MINT, MONO, 'bold').pack(anchor='w', pady=(6 if self.compact else 16, 5))
+        label(page, tr('CALIBRATION   /   12 BIT', 'КАЛИБРОВКА   /   12 БИТ'), 13, MINT, MONO, 'bold').pack(anchor='w', pady=(6 if self.compact else 16, 5))
         self.fields = []
         for name in ('X  ·  0x90', 'Y  ·  0xD0', 'Z1  /  Z2'):
             f = row(page, 1 if self.compact else 3)
@@ -218,14 +221,14 @@ class Studio:
             lo.pack(side='right', padx=8)
             self.fields.extend([lo, hi])
         f = row(page, (5, 7))
-        label(f, 'Шум АЦП ± (0–512)', 14, DIM).pack(side='left')
+        label(f, tr('ADC noise ± (0–512)', 'Шум АЦП ± (0–512)'), 14, DIM).pack(side='left')
         self.noise = entry(f, 6)
         self.noise.pack(side='right')
         f = row(page)
-        button(f, 'По умолчанию', self.configure_sensor).pack(side='left')
-        button(f, 'Применить', self.apply_sensor, True).pack(side='right')
+        button(f, tr('Defaults', 'По умолчанию'), self.configure_sensor).pack(side='left')
+        button(f, tr('Apply', 'Применить'), self.apply_sensor, True).pack(side='right')
         self.timed = tk.BooleanVar(value=True)
-        tk.Checkbutton(page, text='Сохранять длительность клика', font=(FONT, -14), bg=PANEL, fg=TEXT,
+        tk.Checkbutton(page, text=tr('Preserve click duration', 'Сохранять длительность клика'), font=(FONT, -14), bg=PANEL, fg=TEXT,
                        activebackground=PANEL, activeforeground=MINT, selectcolor=BG, variable=self.timed,
                        bd=0, padx=0).pack(anchor='w', pady=(12, 6))
         label(page, 'GPIO 34   /   ADC1', 13, MINT, MONO, 'bold').pack(anchor='w', pady=(8, 0))
@@ -235,19 +238,19 @@ class Studio:
         self.voltage.pack(fill='x')
         self.adc_label = label(page, '', 13, DIM)
         self.adc_label.pack(anchor='w')
-        label(page, 'ТЕСТ КЛАВИАТУРЫ ARKOS', 13, MINT, MONO, 'bold').pack(anchor='w', pady=(6 if self.compact else 18, 4))
-        label(page, 'Settings → Wi-Fi → Connect → Hidden. Серия из 8 касаний: 42 мс нажатие, 20 мс пауза.',
+        label(page, tr('ARKOS KEYBOARD TEST', 'ТЕСТ КЛАВИАТУРЫ ARKOS'), 13, MINT, MONO, 'bold').pack(anchor='w', pady=(6 if self.compact else 18, 4))
+        label(page, tr('Settings → Wi-Fi → Connect → Hidden. Eight taps: 42 ms down, 20 ms apart.', 'Откройте ввод скрытой сети Wi-Fi. Серия из 8 касаний: 42 мс нажатие, 20 мс пауза.'),
               13, DIM, wraplength=285, justify='left').pack(anchor='w', pady=(0, 9))
-        button(page, 'Набрать qwertyui', self.series).pack(fill='x')
+        button(page, tr('Type qwertyui', 'Набрать qwertyui'), self.series).pack(fill='x')
 
     def console(self, page):
         f = row(page, (12, 9))
         self.baud = label(f, 'UART0', 14, MINT, MONO)
         self.baud.pack(side='left')
-        button(f, 'Очистить', lambda: self.log('', clear=True)).pack(side='right')
+        button(f, tr('Clear', 'Очистить'), lambda: self.log('', clear=True)).pack(side='right')
         f = tk.Frame(page, bg=PANEL)
         f.pack(side='bottom', fill='x', pady=(12, 0))
-        button(f, 'Отправить', self.transmit).pack(side='right', padx=(7, 0))
+        button(f, tr('Send', 'Отправить'), self.transmit).pack(side='right', padx=(7, 0))
         self.tx = entry(f, 12)
         self.tx.pack(fill='x', expand=True)
         self.tx.bind('<Return>', lambda e: self.transmit())
@@ -270,7 +273,7 @@ class Studio:
         for widget, value in zip(self.fields + [self.noise], settings):
             widget.delete(0, 'end')
             widget.insert(0, str(value))
-        self.adc_label.config(text='Батарея после делителя, мВ' if 'battery' in board['adc'] else 'Фоторезистор, мВ')
+        self.adc_label.config(text=tr('Divided battery voltage, mV', 'Батарея после делителя, мВ') if 'battery' in board['adc'] else tr('Photoresistor, mV', 'Фоторезистор, мВ'))
         self.voltage.set(2060 if 'battery' in board['adc'] else 600)
         self.apply_sensor()
 
@@ -282,14 +285,14 @@ class Studio:
             if not all(0 <= i <= 4095 for i in values) or not 0 <= noise <= 512 or x0 == x1 or y0 == y1:
                 raise ValueError
         except ValueError:
-            messagebox.showerror('XPT2046', 'Введите границы 0–4095 с разными концами осей и шум 0–512.')
+            messagebox.showerror('XPT2046', tr('Enter distinct axis endpoints from 0–4095 and noise from 0–512.', 'Введите границы 0–4095 с разными концами осей и шум 0–512.'))
             return
         self.sensor_config = (noise,z1,z2,x0,x1,y0,y1)
         self.send('sensor', *self.sensor_config)
 
     def series(self):
         if not self.frame or self.frame[:2] != (320, 240):
-            messagebox.showinfo('XPT2046', 'Дождитесь запуска Aurora или MA и откройте ввод SSID.')
+            messagebox.showinfo('XPT2046', tr('Wait for Aurora or MA to start, then open the SSID editor.', 'Дождитесь запуска Aurora или MA и откройте ввод SSID.'))
             return
         self.send('series', [(16 + 32*i, 88) for i in range(8)], 42, 62)
 
@@ -316,7 +319,7 @@ class Studio:
             box(l,t,r,b,CARD,edge)
             box(l+4,t+4,r-4,b-4,PANEL,LINE)
             c.create_text((l+r)//2,t+15,text=preview.PROFILES[self.board],fill=TEXT,font=(MONO,-13,'bold'))
-            c.create_text((l+r)//2,b-15,text='ArkOS MA    /    UI PREVIEW',fill=MINT,font=(MONO,-12))
+            c.create_text((l+r)//2,b-15,text=tr('ArkOS    /    UI PREVIEW', 'ArkOS    /    ПРОСМОТР'),fill=MINT,font=(MONO,-12))
             if self.stick:
                 for index,dy in enumerate((-32,32),1):
                     c.create_oval(l+7,mid+dy-17,l+41,mid+dy+17,fill=CARD,outline=edge,width=2)
@@ -389,7 +392,7 @@ class Studio:
             if W <= self.root.winfo_screenwidth() and H < self.root.winfo_screenheight()-42:
                 self.root.geometry(f'{max(W,self.root.winfo_width())}x{max(H,self.root.winfo_height())}')
             elif self.rect[-1] == 1:
-                messagebox.showinfo('LCD', 'Для увеличения до 2× нужно больше места на экране.')
+                messagebox.showinfo('LCD', tr('2× zoom requires more screen space.', 'Для увеличения до 2× нужно больше места на экране.'))
         self.draw_board()
 
     def point(self, e):
@@ -402,7 +405,7 @@ class Studio:
         x,y = self.point(e)
         inside = 0 <= x < self.rect[2] and 0 <= y < self.rect[3]
         self.display.configure(cursor='crosshair' if inside else '')
-        self.cursor.config(text=f'{x:03}, {y:03}' if inside else 'ПКМ 28мс')
+        self.cursor.config(text=f'{x:03}, {y:03}' if inside else tr('RMB 28ms', 'ПКМ 28мс'))
         return inside
 
     def short_click(self, e):
@@ -479,15 +482,15 @@ class Studio:
                 messagebox.showerror('PNG', str(exc))
 
     def open_image(self):
-        path = filedialog.askopenfilename(title='Прошивка ESP32', initialdir=self.image.parent,
-                                          filetypes=[('Образы ESP32','*.bin')])
+        path = filedialog.askopenfilename(title=tr('ESP32 firmware', 'Прошивка ESP32'), initialdir=self.image.parent,
+                                          filetypes=[(tr('ESP32 images', 'Образы ESP32'),'*.bin')])
         if path:
             candidate = Path(path)
             board = device.profile(candidate, self.last_cyd)
             try:
                 device.storage(candidate, get_board(board), self.state)
             except Exception as exc:
-                messagebox.showerror('Прошивка', str(exc))
+                messagebox.showerror(tr('Firmware', 'Прошивка'), str(exc))
                 return
             self.image = candidate
             if board != self.board:
@@ -517,32 +520,32 @@ class Studio:
     def filename(self, event=None):
         width = event.width if event else self.file.master.winfo_width()
         n = max(8, width // 8)
-        name = 'MA  /  '+preview.PROFILES[self.board] if self.simulated else self.image.name
+        name = 'UI  /  '+preview.PROFILES[self.board] if self.simulated else self.image.name
         self.file.config(text=name if len(name) <= n else '…' + name[1-n:])
 
     def start(self):
         self.stop()
         self.combo.current(list(device.BOARDS.values()).index(self.board))
         self.filename()
-        self.log('', clear=True)
+        self.log(SD_NOTICE+'\n'+tr('Studio does not emulate microSD.\n','Studio не эмулирует microSD.\n'), clear=True)
         self.decoder.reset()
         self.frame = self.status = None
         self.notice_until = 0
         self.draw_board()
-        self.boot_btn.config(text='Домой' if self.simulated else 'BOOT')
-        self.cursor.config(text='A / B' if self.stick else 'ПКМ 28мс')
+        self.boot_btn.config(text=tr('Home', 'Домой') if self.simulated else 'BOOT')
+        self.cursor.config(text='A / B' if self.stick else tr('RMB 28ms', 'ПКМ 28мс'))
         if self.simulated:
             self.tab_row.pack_forget()
             for page in self.pages.values(): page.pack_forget()
             self.sim_page.pack(fill='both',expand=True,padx=19)
             self.sim_name.config(text=preview.PROFILES[self.board])
-            self.help.config(text='Клавиши A и B или кнопки на плате. Shift или ПКМ — удержание.' if self.stick else
-                             'Управляйте касаниями мышью. Потяните от верхнего края вниз, чтобы открыть уведомления. Смахните вверх, чтобы закрыть их.')
+            self.help.config(text=tr('Use A and B on your keyboard or on the board. Shift or right-click to hold.', 'Клавиши A и B или кнопки на плате. Shift или ПКМ — удержание.') if self.stick else
+                             tr('Click to tap. Drag down from the top edge for notifications and swipe up to close.', 'Управляйте касаниями мышью. Потяните от верхнего края вниз, чтобы открыть уведомления. Смахните вверх, чтобы закрыть их.'))
             self.sim_state.config(text='')
             self.display.config(cursor='')
             self.pad.pack_forget()
             if self.stick: self.pad.pack(fill='x',before=self.sim_state)
-            self.power.config(text='Запуск MA…',fg=GOLD)
+            self.power.config(text=tr('Starting preview…', 'Запуск просмотра…'),fg=GOLD)
             self.conn,endpoint=mp.Pipe()
             self.worker=mp.Process(target=preview.run,args=(endpoint,self.board),daemon=True)
             self.worker.start()
@@ -551,13 +554,18 @@ class Studio:
         self.last_cyd = self.board
         if not self.tab_row.winfo_manager():
             self.tab_row.pack(fill='x',before=self.tab_rule,pady=(5,2))
-            self.switch('Сигналы')
+            self.switch('signals')
         for v in self.values.values():
             v.config(text='—')
-        if not self.image.exists():
-            self.power.config(text='Выберите прошивку .bin', fg=GOLD)
+        from cydemu.machine import qemu_requirement
+        if reason := qemu_requirement():
+            self.log(reason+'\n'+tr('Choose an EasyWave UI preview.\n','Выберите предпросмотр EasyWave · UI.\n'))
+            self.power.config(text=tr('QEMU unavailable; choose UI preview','QEMU недоступна; выберите профиль UI'),fg=GOLD)
             return
-        self.power.config(text='Запуск QEMU…', fg=GOLD)
+        if not self.image.exists():
+            self.power.config(text=tr('Choose a .bin image', 'Выберите прошивку .bin'), fg=GOLD)
+            return
+        self.power.config(text=tr('Starting QEMU…', 'Запуск QEMU…'), fg=GOLD)
         self.conn, endpoint = mp.Pipe()
         self.worker = mp.Process(target=device.run, args=(endpoint,self.image,self.board,self.state,self.wifi), daemon=True)
         self.worker.start()
@@ -612,8 +620,8 @@ class Studio:
                     if frame:
                         self.frame=frame
                         self.show_frame()
-                    self.power.config(text='Симуляция UI  ·  без .bin',fg=GOLD)
-                    self.sim_state.config(text='Wi-Fi: %s   BT: %s   MIC: %s' % tuple('ON' if flags & n else 'OFF' for n in (1,2,4)))
+                    self.power.config(text=tr('UI preview  ·  no .bin', 'Симуляция UI  ·  без .bin'),fg=GOLD)
+                    self.sim_state.config(text='Wi-Fi: %s   BT: %s   MIC: %s' % tuple(tr('ON', 'ВКЛ') if flags & n else tr('OFF', 'ВЫКЛ') for n in (1,2,4)))
                 elif kind == 'update':
                     self.waiting = False
                     self.update(*args)
@@ -628,8 +636,8 @@ class Studio:
         except (EOFError, OSError, RuntimeError, tk.TclError, MemoryError) as exc:
             self.stop()
             self.native = self.scaled = None
-            self.power.config(text='Ошибка запуска  /  см. UART', fg=GOLD)
-            self.log('\n' + (str(exc) or 'QEMU остановлен. Проверьте свободную память и файлы эмулятора.'))
+            self.power.config(text=tr('Startup failed  /  see UART', 'Ошибка запуска  /  см. UART'), fg=GOLD)
+            self.log('\n' + (str(exc) or tr('QEMU stopped. Check available memory and emulator files.', 'QEMU остановлен. Проверьте свободную память и файлы эмулятора.')))
             self.switch('UART')
         self.root.after(32, self.receive)
 
@@ -648,23 +656,24 @@ class Studio:
         d, t = status['display'], status['touch']
         light = status['backlight']['brightness']
         if not d['initialised']:
-            state, color = f'Загрузка ESP32  ·  {int(now-self.wall_start)} с  ·  см. UART', GOLD
+            state, color = tr(f'Booting ESP32  ·  {int(now-self.wall_start)} s  ·  see UART', f'Загрузка ESP32  ·  {int(now-self.wall_start)} с  ·  см. UART'), GOLD
         elif not light:
-            state, color = 'Подсветка выключена', GOLD
+            state, color = tr('Backlight off', 'Подсветка выключена'), GOLD
         elif status['pending'] or t['down']:
-            state, color = f"{'Касание' if t['down'] else 'Ввод'}   /   событий в очереди: {status['pending']}", MINT
+            kind = tr('Touch', 'Касание') if t['down'] else tr('Input', 'Ввод')
+            state, color = kind + tr('   /   queued: ', '   /   событий в очереди: ') + str(status['pending']), MINT
         else:
-            state, color = '●  Работает   /   Flash 4 МБ', MINT
+            state, color = tr('●  Running   /   Flash 4 MB', '●  Работает   /   Flash 4 МБ'), MINT
         if now >= self.notice_until:
             self.power.config(text=state, fg=color)
         self.display.itemconfigure(self.led, fill=status['led']['hex'])
         baud = status['uart']['baud']
-        self.baud.config(text=f'UART0  /  {baud} бод')
-        values = [f'{v/1000:.3f} с', self.speed, status['led']['hex'].upper(), f'{baud} бод',
+        self.baud.config(text=tr(f'UART0  /  {baud} baud', f'UART0  /  {baud} бод'))
+        values = [tr(f'{v/1000:.3f} s', f'{v/1000:.3f} с'), self.speed, status['led']['hex'].upper(), tr(f'{baud} baud', f'{baud} бод'),
                   f"{d['width']} × {d['height']}", f'{light*100:.0f} %', f"{d['pixels_written']:,}".replace(',', ' '),
-                  f"{d['bytes']/1024:.1f} КиБ", f"{t['contacts']}   IRQ {t['irq']}",
-                  'нажато' if t['down'] else f"{t['hold_ms']} мс", str(t['samples']),
-                  '—' if t['response_ms'] < 0 else f"{t['response_ms']} мс"]
+                  tr(f"{d['bytes']/1024:.1f} KiB", f"{d['bytes']/1024:.1f} КиБ"), f"{t['contacts']}   IRQ {t['irq']}",
+                  tr('pressed', 'нажато') if t['down'] else tr(f"{t['hold_ms']} ms", f"{t['hold_ms']} мс"), str(t['samples']),
+                  '—' if t['response_ms'] < 0 else tr(f"{t['response_ms']} ms", f"{t['response_ms']} мс")]
         for field, value in zip(self.values.values(), values):
             if field['text'] != value:
                 field.config(text=value)
@@ -674,14 +683,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('image', nargs='?', type=Path)
     ap.add_argument('--board', choices=device.BOARDS.values())
-    ap.add_argument('--wifi', action='store_true', help='experimental QEMU user network')
+    ap.add_argument('--wifi', action='store_true', help=tr('experimental QEMU user network', 'экспериментальная сеть QEMU'))
     ap.add_argument('--state', type=Path, default=device.STATE)
     args = ap.parse_args()
-    board = args.board or device.profile(args.image or Path(''), 'esp32-2432s028r')
+    default = 'wave' if sys.platform!='win32' and not args.image else 'esp32-2432s028r'
+    board = args.board or device.profile(args.image or Path(''), default)
     if board in preview.PROFILES and args.image:
-        ap.error('UI preview profiles run built-in MA sources only. Choose a classic CYD profile for .bin files.')
+        ap.error(tr('Choose a classic CYD profile for .bin files.', 'Для файлов .bin выберите классический профиль CYD.'))
     image = args.image.resolve() if args.image else device.bundled('esp32-2432s028r' if board in preview.PROFILES else board)
-    ctypes.windll.user32.SetProcessDPIAware()
+    if sys.platform=='win32': ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
     Studio(root, image, board, args.state.resolve(), args.wifi)
     root.mainloop()

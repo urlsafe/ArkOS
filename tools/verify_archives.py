@@ -54,6 +54,7 @@ def main():
     files['ArkOS/dist/SHA256SUMS.txt'] = checks
     verify(ark, files, exact=True)
     files = {'CYD-Studio/source/'+key: p for key, p in src.items()}
+    files['CYD-Studio/_internal/ark_locale.py'] = src['tools/ark_locale.py']
     for _, (base, _) in profiles():
         files['CYD-Studio/firmware/'+base+'.bin'] = images[base+'.bin']
     for name in ['studio.py', 'device.py', 'preview.py', *[p.name for p in (ROOT/'emulator/cydemu').glob('*.py')]]:

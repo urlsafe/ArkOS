@@ -1,31 +1,34 @@
 #include "Runtime.h"
 #include "SystemUI.h"
 #include "Launcher.h"
+#include "Updates.h"
 #include <Firmware.h>
-#include <Preferences.h>
+#include <Storage.h>
 
 namespace Desk {
 using namespace Ark;
 namespace {
 Runtime runtime;
 enum class Record { Empty, Valid, Invalid };
-Record read(const char* key,void* data,size_t n) {
-    Preferences nv;
+template<class Backend> Record readFrom(const char* key,void* data,size_t n) {
+    Backend nv;
     if (!nv.begin("arkui",true,nullptr)) return Record::Empty;
     size_t len=nv.getBytesLength(key);
     bool ok=len==n && nv.getBytes(key,data,n)==n;
     nv.end();
     return !len?Record::Empty:ok?Record::Valid:Record::Invalid;
 }
-bool write(const char* key,const void* data,size_t n) {
-    Preferences nv;
+Record read(const char* key,void* data,size_t n) { return readFrom<Records>(key,data,n); }
+template<class Backend=Records> bool write(const char* key,const void* data,size_t n) {
+    Backend nv;
     if (!nv.begin("arkui",false,nullptr)) return false;
     bool ok=nv.putBytes(key,data,n)==n;
     nv.end(); return ok;
 }
 int selection(const char* key,int fallback) {
     uint8_t pair[2];
-    Record record=read(key,pair,sizeof pair);
+    // Init and protection are device policy, independent of removable media.
+    Record record=readFrom<Preferences>(key,pair,sizeof pair);
     if (record==Record::Empty) return fallback;
     return record==Record::Valid && (pair[0]^pair[1])==255 && pair[0]<=2?pair[0]:-1;
 }
@@ -59,7 +62,7 @@ public:
     Progress poll(uint32_t now) override {
         if (phase==Phase::Done) return Progress::Ready;
         if (phase==Phase::Welcome && now-start>=3000) {
-            Boot::show(Boot::Screen::Aurora,"Please wait a couple of minutes; we are setting up the desktop for you.\nChecking files, display and modules...");
+            Boot::show(Boot::Screen::Aurora,Ark::tr("Checking files, display and modules...\nWe recommend a microSD card of at least 512 MB for apps and other stored data.","Проверяем файлы, дисплей и модули...\nРекомендуем использовать microsd минимум на 512 мб для приложений и других хранящихся данных"));
             phase=Phase::Setup; start=millis();
             Apps::appearance().load();
             if (!Apps::appearance().save()) return Progress::Failed;
@@ -89,7 +92,7 @@ bool redirect(Feature feature) {
 }
 bool Runtime::select(const char* key,int mode) {
     uint8_t pair[]={uint8_t(mode),uint8_t(~mode)};
-    return write(key,pair,2);
+    return write<Preferences>(key,pair,2);
 }
 bool Runtime::configure(const Settings& next) {
     Settings copy=next;
@@ -104,16 +107,16 @@ void Runtime::enter(Stage next) {
     using S=Boot::Screen;
     switch (stage) {
         case Stage::InitFault:
-            Boot::show(S::InitError,"The init system is faulty. Press BOOT / A for recovery startup."); break;
+            Boot::show(S::InitError,Ark::tr("The init system is faulty. Press BOOT / A for recovery startup.","Ошибка Init. Нажмите BOOT / A для запуска восстановления.")); break;
         case Stage::GuardFault:
-            Boot::show(S::ProtectionError,"The security system is broken; you can continue without it, but it will be a major risk. Press BOOT / A to continue once."); break;
+            Boot::show(S::ProtectionError,Ark::tr("The security system is broken; you can continue without it, but it will be a major risk. Press BOOT / A to continue once.","Сбой системы защиты. Работать без неё опасно! Нажмите BOOT / A для однократного запуска без защиты.")); break;
         case Stage::NoDesk:
-            Boot::show(S::NoDesk,"No Desk selected. Press BOOT / A to continue without a desktop. Connect your PC and open SYA!"); break;
+            Boot::show(S::NoDesk,Ark::tr("No Desk selected. Press BOOT / A to continue without a desktop. Connect your PC and open SYA!","Рабочий стол не выбран. Нажмите BOOT / A для запуска без него. Подключите ПК и откройте SYA!")); break;
         case Stage::Search: Boot::show(S::Search); break;
-        case Stage::Found: Boot::show(S::Found,"Sya has been found."); break;
+        case Stage::Found: Boot::show(S::Found,Ark::tr("Sya has been found.","Связь с SYA! установлена.")); break;
         case Stage::Missing:
             os.setBrightness(255);
-            Boot::show(S::Missing,"SYA! was not found. Check USB and open SYA! on your PC. Retrying automatically."); break;
+            Boot::show(S::Missing,Ark::tr("SYA! was not found. Check USB and open SYA! on your PC. Retrying automatically.","SYA! не найдена. Проверьте USB и откройте SYA! на ПК. Повторяем поиск.")); break;
         case Stage::Dark: os.display.fillScreen(0); os.setBrightness(0); break;
         case Stage::Maintenance: standby(); break;
         default: break;
@@ -152,6 +155,7 @@ void Runtime::ready() {
     launcher.scan();
     if (!Boot::skipped() && (!desk->check() || settings.headless)) { enter(Stage::NoDesk); return; }
     enter(Stage::Desktop); desk->begin();
+    if (!Boot::skipped() && os.enabled(Feature::Wifi)) os.wifi.reconnect();
 }
 void Runtime::onEvent(const Event& event) {
     if (stage==Stage::Desktop) { desk->onEvent(event); return; }
@@ -185,7 +189,15 @@ void Runtime::tick(uint32_t now) {
         if (stage==Stage::Found || stage==Stage::Dark) enter(Stage::Missing);
     }
     serial(now);
-    if (stage==Stage::Desktop) desk->tick(millis());
+    if (stage==Stage::Desktop) {
+        desk->tick(millis());
+        if (!Boot::skipped() && !trial && !desk->busy()) {
+            Updates::poll(desk->name(),guard!=0);
+            if (Updates::prompt() && !launcher.active() && desk->canPrompt()) {
+                os.wake(); launcher.tools(true);
+            }
+        }
+    }
     if (reset && millis()-resetAt>=250) {
 #ifdef ARDUINO_ARCH_ESP32
         ESP.restart();

@@ -1,5 +1,6 @@
 -- ArkOS/2|aurora|Aurora|ArkOS
 local a=ark
+local function ru() return a.language and a.language()=='ru' end
 local white=0xf8fbff
 local themes={
   {0x0b1230,0x151e43,0x62f4ec,0xb4adff,0x263376,0x493c93,0x6152e6},
@@ -9,6 +10,7 @@ local bg,navy,mint,lilac,wave,ridge,accent
 local splash,focus,count=0,0,0
 local keys={'apps','settings','arkstore','notifications'}
 local names={'Apps','Settings','ArkStore','Alerts'}
+local russian={'Приложения','Настройки','ArkStore','Уведомления'}
 local function label(x,y,s,c,base,large)
   if a.smooth and #s<=32 then a.smooth(x,y,s,c,base,large)
   else a.text(x,y+3,s,c,large and 3 or 1) end
@@ -43,7 +45,7 @@ local function icon(i)
     for j=0,5 do a.circle(x-6+(j%3)*6,41+j//3*6,2,c,white) end
   end
   if #name<=8 then label(x-#name*4,69,name,white,bg)
-  else a.text(x-30,72,#name<=10 and name or 'App '..i,white) end
+  else a.text(x-30,72,ru() and name=='Calculator' and 'Кальк.' or #name<=10 and name or (ru() and 'Прил. ' or 'App ')..i,white) end
 end
 local function clock()
   if a.info('widgets') then
@@ -52,7 +54,7 @@ local function clock()
     label(222,63,a.info('date'),lilac,bg)
     a.rect(17,144,286,45,navy,12,ridge)
     a.circle(40,166,9,mint,navy)
-    label(61,150,'WEATHER',lilac,navy)
+    label(61,150,ru() and 'ПОГОДА' or 'WEATHER',lilac,navy)
     label(61,168,a.info('weather'),white,navy)
   end
   a.rect(220,210,56,25,navy)
@@ -63,9 +65,10 @@ local function pocket()
   a.text(169,12,a.info('time'),mint,2)
   if a.info('widgets') then a.text(11,40,a.info('weather'),lilac) end
   a.rect(6,62,228,36,navy,9)
-  a.text(15,76,names[focus+1] or a.app(focus-3),mint)
+  local name=(ru() and russian or names)[focus+1] or a.app(focus-3)
+  a.text(15,76,ru() and name=='Calculator' and 'Калькулятор' or name,mint)
   a.text(190,76,(focus+1)..'/'..(count+4),white)
-  a.text(10,116,'B: browse    A: open    Hold A: desks',white)
+  a.text(10,116,ru() and 'B: выбор  A: пуск  Долго A: оболочки' or 'B: browse    A: open    Hold A: desks',white)
 end
 local function home()
   count=0
@@ -85,7 +88,7 @@ local function home()
     for i=0,2 do icon(i) end
     a.rect(0,204,320,36,navy)
     a.rect(9,209,26,26,accent,8,navy) logo(21,222,white)
-    label(48,215,'Apps',white,navy)
+    label(44,215,ru() and 'Приложения' or 'Apps',white,navy)
     label(129,215,a.info('brightness')..'%',lilac,navy)
     gear(299,222) clock()
   end

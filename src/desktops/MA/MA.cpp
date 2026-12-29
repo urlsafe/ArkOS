@@ -23,13 +23,15 @@ private:
             const int x=6+70*i;
             d.fillRect(x,14,66,66,Card);
             d.fillRect(x+7,23,18,3,i?Blue:Mint);
-            char name[11];
-            snprintf(name,sizeof name,"%.10s",i?Desk::launcher.name(i-1):"ArkStore");
+            char name[21];
+            auto caption=i?Desk::launcher.caption(i-1,true):"ArkStore";
+            snprintf(name,sizeof name,"%.*s",Text::bytes(caption,10),caption);
             d.setTextDatum(TL_DATUM); d.setTextColor(White,Card);
-            d.drawString(name,x+3,54,1);
+            if (Text::extended(name)) Text::draw(name,x+3,54,White);
+            else d.drawString(name,x+3,54,1);
         }
         drawTime(false);
-        label("Swipe down for notifications",12,185,Muted,background(),ML_DATUM);
+        label(Ark::tr("Swipe down for notifications","Смахните вниз для уведомлений"),12,185,Muted,background(),ML_DATUM);
     }
     void refreshClock() override { drawTime(true); }
     void drawTime(bool erase) {

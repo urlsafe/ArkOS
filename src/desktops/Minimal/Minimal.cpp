@@ -12,13 +12,20 @@ public:
         screen.setTextColor(TFT_CYAN, TFT_BLACK);
         screen.drawString("ArkOS / Minimal", 160, 78, 4);
         screen.setTextColor(TFT_WHITE, TFT_BLACK);
-        screen.drawString("Tap to dim or brighten", 160, 166, 2);
+        if (Ark::russian()) Ark::Text::draw("Касание меняет яркость",72,158,TFT_WHITE,1,true);
+        else screen.drawString("Tap to dim or brighten", 160, 166, 2);
+        screen.setTextDatum(MC_DATUM);
+        screen.drawString("ENG / RUS",160,211,2);
         drawTime();
     }
 
     void onEvent(const Ark::Event& event) override {
         switch (event.type) {
             case Ark::EventType::Tap:
+                if (event.y>=190 && event.x>=104 && event.x<=216) {
+                    if (Ark::setRussian(!Ark::russian())) begin();
+                    break;
+                }
                 Ark::os.setBrightness(Ark::os.brightness() > 100 ? 64 : 255);
                 break;
             case Ark::EventType::Home: Ark::os.setBrightness(255); break;

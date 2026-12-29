@@ -1,31 +1,33 @@
 <main class="wrap utility" id="guide">
   <div class="status">v{version} · Early alpha · In development</div>
-  <h1>Install ArkOS</h1>
-  <p><strong>Windows x64:</strong> <a href="https://urlsafe.github.io/ArkOS/BinInstaller.exe" download>Download BinInstaller.exe</a> to get all firmware, back up your board and flash over USB. <a href="bininstaller.html">Instructions and SHA-256</a></p>
-  <h2>Install in your browser</h2>
-  <p>Connect your board with a USB data cable. Close serial monitors, then choose your exact board and display.</p>
+  <h1>[[Install ArkOS|Установка ArkOS]]</h1>
+  <p><strong>Windows x64:</strong> <a href="https://urlsafe.github.io/ArkOS/BinInstaller.exe" download>[[Download BinInstaller.exe|Скачайте BinInstaller.exe]]</a>[[ to get all firmware, back up your board and flash over USB.|, чтобы загрузить все прошивки, создать резервную копию и прошить плату через USB.]] <a href="bininstaller.html">[[Instructions and SHA-256|Инструкция и SHA-256]]</a></p>
+  <p><strong>BinInstaller:</strong> <a href="https://urlsafe.github.io/ArkOS/downloads/{version}/BinInstaller-linux" download>Linux x64</a> · <a href="https://urlsafe.github.io/ArkOS/downloads/{version}/BinInstaller-macos" download>macOS ARM64</a> · <a href="https://urlsafe.github.io/ArkOS/downloads/{version}/SHA256SUMS.txt">SHA-256</a></p>
+  <p>[[Back up both flash and the ArkOS folder on microSD before flashing. Web Serial replaces device keys. For a compatible reinstall use BinInstaller.|До прошивки сохраните копию flash и папки ArkOS на microSD. Web Serial заменяет ключи устройства. Для повторной установки с той же разметкой используйте BinInstaller.]]</p>
+  <h2>[[Install in your browser|Установка в браузере]]</h2>
+  <p>[[Connect your board with a USB data cable. Close serial monitors, then choose your exact board and display.|Подключите плату USB-кабелем для передачи данных. Закройте программы, занимающие порт, и выберите точную модель платы и дисплея.]]</p>
   <section class="flash">
-    <label for="board">Board</label>
-    <select id="board"><option value="">Choose a board…</option>{boards}</select>
-    <p id="advice">Check the <a href="hardware.html">wiring guide</a> before flashing. USB cannot identify your screen or flash layout.</p>
+    <label for="board">[[Board|Плата]]</label>
+    <select id="board"><option value="">[[Choose a board…|Выберите плату…]]</option>{boards}</select>
+    <p id="advice">[[Check the <a href="hardware.html">wiring guide</a> before flashing. USB cannot identify your screen or flash layout.|Перед прошивкой сверьтесь со <a href="hardware.html">схемой подключения</a>. По USB нельзя определить дисплей и разметку памяти.]]</p>
     <div id="chosen" hidden>
-      <label class="consent"><input type="checkbox" id="confirm"> I backed up my board. Flashing replaces the firmware and can erase settings.</label>
+      <label class="consent"><input type="checkbox" id="confirm"> [[I backed up my board. Flashing replaces the firmware and can erase settings.|Я сделал резервную копию. Установка заменит прошивку и может стереть настройки.]]</label>
       <div class="install-actions">
         <esp-web-install-button id="flasher">
-          <button type="button" class="solid" slot="activate" disabled>Connect &amp; flash</button>
-          <span slot="unsupported">For USB installation, use Chrome or Edge on a computer.</span>
-          <span slot="not-allowed">USB installation requires HTTPS.</span>
+          <button type="button" class="solid" slot="activate" disabled>[[Connect &amp; flash|Подключить и прошить]]</button>
+          <span slot="unsupported">[[For USB installation, use Chrome or Edge on a computer.|Для установки по USB откройте сайт в Chrome или Edge на компьютере.]]</span>
+          <span slot="not-allowed">[[USB installation requires HTTPS.|Для установки по USB нужен HTTPS.]]</span>
         </esp-web-install-button>
-        <a id="binary" download>Download .bin</a>
+        <a id="binary" download>[[Download .bin|Скачать .bin]]</a>
       </div>
       <small id="checksum"></small>
     </div>
     <p role="status" id="flash-state"></p>
   </section>
-  <h2>After flashing</h2>
-  <p>Wait for Check, the ArkOS logo and first-time setup. Choose Aurora to download it over Wi-Fi or start MinimalAurora offline. For local packages, close the flashing dialog and use <a href="sya.html">SYA! for Windows</a> or send a desktop from the <a href="shop.html#transfer">desktop shop</a>.</p>
-  <p>Open Settings → Wi-Fi on the board, join your network and <a href="apps.html#install-and-use-calculator">install Calculator from ArkStore</a>. Once installed, it works offline.</p>
-  <p><a href="packages.html#startup-and-safemod">Recovery:</a> press BOOT three times during Check to skip it, or twice on the ArkOS logo for SafeMod. Use A on Stick.</p>
-  <p><a href="packages.html">Installer guide</a> · <a href="overview.html">Getting started</a></p>
+  <h2>[[After flashing|После прошивки]]</h2>
+  <p>[[Power off, insert the FAT32 card and start the board. After Check and setup choose <a href="start.html">EasyWave</a> offline. MinimalAurora (Old) is also built in; Aurora (Old) is in Desktop shop. Send local files with <a href="sya.html">SYA!</a> or the <a href="shop.html#transfer">desktop shop</a>.|Отключите питание, вставьте карту FAT32 и включите плату. После Check и первой настройки выберите <a href="start.html">EasyWave</a> без сети. MinimalAurora (Old) тоже встроена, Aurora (Old) доступна в магазине. Передавайте файлы через <a href="sya.html">SYA!</a> или <a href="shop.html#transfer">магазин оболочек</a>.]]</p>
+  <p>[[Open Settings → Wi-Fi on the board, join your network and <a href="apps.html#install-and-use-calculator">install Calculator from ArkStore</a>. Once installed, it works offline.|Чтобы перейти на русский язык, откройте Settings → Appearance и нажмите Language: ENG. В разделе Настройки → Wi-Fi подключитесь к сети и <a href="apps.html#install-and-use-calculator">установите калькулятор из ArkStore</a>. Дальше он работает без интернета.]]</p>
+  <p><a href="packages.html#startup-and-safemod">[[Recovery:|Восстановление:]]</a> [[press BOOT three times during Check to skip it, or twice on the ArkOS logo for SafeMod. Use A on Stick.|нажмите BOOT трижды во время Check, чтобы пропустить проверку, или дважды на логотипе ArkOS для входа в SafeMod. На Stick нажимайте A.]]</p>
+  <p><a href="packages.html">[[Installer guide|Руководство по Installer]]</a> · <a href="overview.html">[[Getting started|С чего начать]]</a></p>
 </main>
-<script src="install.js" type="module"></script>
+<script src="{script}" type="module"></script>

@@ -24,7 +24,7 @@ struct Preferences {
     bool remove(const char* key) { assert(!readOnly); if (flashFull) return false; blob(key).clear(); return true; }
     size_t getBytesLength(const char* key) {return blob(key).size();}
     size_t getBytes(const char* key,void* buf,size_t n) {
-        assert(readOnly && n==getBytesLength(key));
+        assert(n==getBytesLength(key));
         memcpy(buf,blob(key).data(),n); return n;
     }
     size_t putBytes(const char* key,const void* buf,size_t n) {

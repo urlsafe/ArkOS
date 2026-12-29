@@ -1,5 +1,5 @@
 #include <ArkOS.h>
-#include <Preferences.h>
+#include <Storage.h>
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 #include <mbedtls/sha256.h>
@@ -8,6 +8,21 @@
 
 namespace Desk {
 Store store;
+// Preserve protocol replies for SYA! and translate only on the local screen.
+const char* packageMessage(const char* message) {
+    if (!message || !Ark::russian()) return message;
+    static const struct {const char *en,*ru;} errors[]={
+        {"Response too large","Слишком большой ответ"}, {"Not enough memory","Недостаточно памяти"},
+        {"Download failed. Retry.","Ошибка загрузки. Повторите попытку."}, {"Invalid catalog","Ошибка каталога"},
+        {"Invalid .adesk","Повреждён .adesk"}, {"Integrity check failed","Нарушена целостность пакета"},
+        {"Shell failed. Check serial log","Сбой оболочки. Проверьте журнал USB"},
+        {"Cannot save to flash","Ошибка записи во flash"}, {"Cannot save to microSD","Ошибка записи на microSD"},
+        {"Session memory full","Нет места в ОЗУ"}, {"Remove an app first","Сначала удалите приложение"},
+        {"App failed its startup check","Ошибка при запуске приложения"}
+    };
+    for (auto& e:errors) if (!strcmp(message,e.en)) return e.ru;
+    return message;
+}
 namespace {
 // Public, read-only object URLs. No API key or database credentials on devices.
 const char* const origins[]={
@@ -81,7 +96,7 @@ bool Store::verify(const char* data,size_t count,const Profile& profile,const ch
 bool Store::load() {
     active=Profile{};
     size=0;
-    Preferences nv;
+    Ark::Records nv;
     if (!nv.begin("arkdesk",true,"desks")) return false;
     size=nv.getBytesLength("active");
     const bool ok=size && size<=MaxFile && nv.getBytes("active",buffer,size)==size;
@@ -90,7 +105,7 @@ bool Store::load() {
 }
 
 bool Store::selected() const {
-    Preferences nv;
+    Ark::Records nv;
     if (!nv.begin("arkdesk",true,"desks")) return false;
     bool chosen=nv.getBytesLength("chosen")!=0;
     nv.end(); return chosen;
@@ -108,12 +123,12 @@ bool Store::install(const char* data, size_t count, const char* usbHash) {
     // Compile, run top level and draw the first frame before replacing the saved source.
     error="Shell failed. Check serial log";
     if (!startShell(data,count)) { shellError=true; return false; }
-    error="Cannot save to flash";
+    error=Ark::Storage::card()?"Cannot save to microSD":Ark::Storage::temporary()?"Session memory full":"Cannot save to flash";
     const bool saved=ZsaSH::save("active",data,count);
     if (!saved) { stopShell(); return false; }
     // Distinguish an empty Installer on first use from a lost desktop later.
     if (!selected()) {
-        Preferences nv;
+        Ark::Records nv;
         const uint8_t chosen=1;
         if (nv.begin("arkdesk",false,"desks")) {
             if (!nv.putBytes("chosen",&chosen,1)) Serial.println("[installer] Could not record selection");

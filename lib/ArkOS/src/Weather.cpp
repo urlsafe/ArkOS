@@ -1,4 +1,5 @@
 #include "ArkOS.h"
+#include "Storage.h"
 #include <cJSON.h>
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
@@ -103,8 +104,32 @@ void worker(void*) {
 } // namespace
 
 namespace Ark {
+void Weather::begin() {
+    Records nv;
+    int8_t pair[2]={0,-1};
+    if (nv.begin("arkui",true,nullptr)) {
+        if (nv.getBytesLength("forecast")==2 && nv.getBytes("forecast",pair,2)!=2) pair[1]=-1;
+        nv.end();
+    }
+    if (pair[0]>=-90 && pair[0]<=70 && pair[1]>=0 && pair[1]<=99) {
+        _temperature=pair[0]; _code=pair[1]; _manual=_valid=true;
+    }
+}
+bool Weather::setLocal(int degrees,int code) {
+    if (degrees< -90 || degrees>70 || code< -1 || code>99) return false;
+    int8_t pair[]={int8_t(degrees),int8_t(code)};
+    Records nv;
+    if (!nv.begin("arkui",false,nullptr)) return false;
+    bool ok=nv.putBytes("forecast",pair,2)==2;
+    nv.end();
+    if (!ok) return false;
+    ++_generation; _request=false; _valid=_manual=code>=0;
+    _temperature=degrees; _code=code; _since=millis();
+    _state=_online && !_manual?WeatherState::Syncing:WeatherState::Offline;
+    return true;
+}
 bool Weather::refresh() {
-    if (!_online || busy || !os.enabled(Feature::Weather)) return false;
+    if (_manual || !_online || busy || !os.enabled(Feature::Weather)) return false;
     _request = true;
     return true;
 }
@@ -132,6 +157,7 @@ bool Weather::poll(uint32_t now, bool online) {
             }
         }
     }
+    if (_manual) { _state=WeatherState::Offline; return previous!=_state; }
     if (!os.enabled(Feature::Weather)) _state=WeatherState::Offline;
     if (!online || busy || !os.enabled(Feature::Weather)) return previous != _state;
     const bool ready = os.clock.synced();
@@ -157,30 +183,31 @@ bool Weather::poll(uint32_t now, bool online) {
 }
 
 const char* Weather::status() const {
+    if (_manual) return Ark::tr("Manual weather","Задано вручную");
     switch (_state) {
-        case WeatherState::Syncing: return "Syncing time...";
-        case WeatherState::Loading: return "Updating weather...";
-        case WeatherState::Current: return "Current conditions";
-        case WeatherState::Failed: return os.clock.synced() ? "Weather unavailable" : "Waiting for NTP";
-        default: return "Connect to Wi-Fi";
+        case WeatherState::Syncing: return Ark::tr("Syncing time...","Сверка времени...");
+        case WeatherState::Loading: return Ark::tr("Updating weather...","Обновление погоды...");
+        case WeatherState::Current: return Ark::tr("Current conditions","Погода сейчас");
+        case WeatherState::Failed: return os.clock.synced() ? Ark::tr("Weather unavailable","Погода недоступна") : Ark::tr("Waiting for NTP","Ожидание NTP");
+        default: return Ark::tr("Connect to Wi-Fi","Подключите Wi-Fi");
     }
 }
 
 const char* Weather::conditions() const {
-    if (!_valid) return "No data";
-    if (_code == 0) return "Clear";
-    if (_code <= 2) return "Partly cloudy";
-    if (_code == 3) return "Overcast";
-    if (_code <= 48) return "Fog";
-    if (_code <= 57) return "Drizzle";
-    if (_code <= 67) return "Rain";
-    if (_code <= 77 || _code == 85 || _code == 86) return "Snow";
-    return _code < 95 ? "Showers" : "Thunderstorm";
+    if (!_valid) return Ark::tr("No data","Нет данных");
+    if (_code == 0) return Ark::tr("Clear","Ясно");
+    if (_code <= 2) return Ark::tr("Partly cloudy","Малооблачно");
+    if (_code == 3) return Ark::tr("Overcast","Пасмурно");
+    if (_code <= 48) return Ark::tr("Fog","Туман");
+    if (_code <= 57) return Ark::tr("Drizzle","Морось");
+    if (_code <= 67) return Ark::tr("Rain","Дождь");
+    if (_code <= 77 || _code == 85 || _code == 86) return Ark::tr("Snow","Снег");
+    return _code < 95 ? Ark::tr("Showers","Ливень") : Ark::tr("Thunderstorm","Гроза");
 }
 
 void Weather::summary(char* text, size_t size) const {
     if (!_valid) snprintf(text, size, "%s", status());
-    else snprintf(text, size, "%s%.1f C  %s", _state == WeatherState::Current ? "" : "Last: ",
+    else snprintf(text, size, "%s%.1f C  %s", _manual?Ark::tr("Manual: ","Своя: "):_state == WeatherState::Current ? "" : Ark::tr("Last: ","Было: "),
                   _temperature, conditions());
 }
 } // namespace Ark
