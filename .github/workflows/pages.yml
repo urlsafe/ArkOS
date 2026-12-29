@@ -32,6 +32,8 @@ jobs:
       - run: ${{ matrix.display }} python bininstaller/test_installer.py -v
       - run: ${{ matrix.display }} python bininstaller/build.py
       - run: python emulator/build.py --fetch --portable
+      - run: python tools/test_archives.py -v
+      - run: python tools/verify_archives.py --unix ${{ matrix.platform }}
       - run: python emulator/test_wave.py
       - run: python emulator/test_native.py -v
       - run: python emulator/test_device.py BoardTests.test_native_queue BoardTests.test_counter_wrap_and_release

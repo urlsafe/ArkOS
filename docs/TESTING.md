@@ -29,6 +29,8 @@ The boot fixtures simulate a stalled check, button bounce and holds, timer wrap,
 
 Both Installer fixtures also run `--system`: first and repeat setup, provider failure, damaged configuration, runtime and file rollback, headless timeouts, reconnect and rejected USB transfers. The full QEMU Installer scenario sends a real `.apa` over SYA! and reads the installed slot back. See the [Windows client checks](SYA.md#build-the-windows-client). Test OTA first on a spare dual-slot board with a full backup. Check power loss during transfer, rollback after a reset before confirmation and acceptance after a healthy boot. A passing host test does not establish bootloader behavior on hardware.
 
+The OTA host fixture rejects a second writer and injects begin, write, validation and boot-slot-selection errors. It checks that failed or cancelled transfers leave the running slot selected and allow a fresh transfer. These are simulated ESP-IDF operations, not a physical flash or power-loss test.
+
 ## Virtual boards
 
 On Windows x64, build the [Studio dependencies](../emulator/README.md#build-from-source) first. Install Pillow for pixel comparison and captures. Use an interactive Windows session for GUI tests.
@@ -78,6 +80,8 @@ python tools/verify_archives.py
 The portable test extracts `dist/CYD-Studio-win64.zip` in a temporary directory, verifies 13 bundled firmware files, boots the actual EXE using isolated flash, compares the LCD with the reference image, clicks the gear and checks Settings and clean exit. Keep the GUI visible and the mouse free. The test briefly moves the cursor to the gear and restores its original position.
 
 The last command checks both ZIPs for damaged entries, compares their sources and firmware against the working tree and writes `dist/ARCHIVES-SHA256.txt`. Run it after packaging both archives from the same revision. The firmware build uses [sdk_paths.py](../tools/sdk_paths.py) to keep the developer's home directory out of Arduino HAL diagnostic strings.
+
+After building Studio on Linux or macOS, run `python tools/verify_archives.py --unix linux` or `--unix macos` on that host. It checks the actual `.tar.gz` against the working tree, including all seven native libraries, their binary format and pinned dependencies. The standard archive must contain no native QEMU libraries, duplicate entries, links or local device state. CI runs this before uploading. `python tools/test_archives.py -v` tests the validator offline with temporary fixtures; it does not create or validate a distributable Unix build.
 
 Build [SYA!](SYA.md#build-the-windows-client) and [BinInstaller](BININSTALLER.md#build-and-distribution) before preparing the complete site. Run `python tools/test_locale.py` with the BinInstaller dependencies to check all three Windows interfaces under simulated English and Russian display languages. The BinInstaller tests use synthetic images and simulated serial operations to check cache repair, offline reuse, optional downloads, cancellation, target checks, backup failure and write verification. Test on a spare physical board before claiming hardware support.
 
