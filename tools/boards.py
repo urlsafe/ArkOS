@@ -58,7 +58,7 @@ def configuration(board, chip, mb, pins):
     header = f'#define ARKOS_CUSTOM_BOARD "{name}"\n#define ARKOS_CUSTOM_PINS\n'
     header += ''.join(f'#define {role} {pin}\n' for role,pin in zip(PINS+RADIO,pins))
     flags = ['${buttons.build_flags}',f'-DARKOS_FLASH_MB={mb}']
-    if s3: flags.append('-DARKOS_BUTTON_S3')
+    if s3: flags.extend(['-DARKOS_BUTTON_S3','-DARDUINO_USB_CDC_ON_BOOT=1'])
     if mb==4: flags.append('-DARKOS_DUAL4')
     if not s3: flags.append('-DARKOS_BLE')
     table = 'dual4' if mb==4 else f'desks{mb}'
@@ -66,6 +66,7 @@ def configuration(board, chip, mb, pins):
 [env:{name}]
 extends = stick_installer
 board = {board}
+board_build.f_flash = {80000000 if s3 else 40000000}L
 board_upload.flash_size = {mb}MB
 board_upload.maximum_size = {mb<<20}
 board_build.partitions = include/{table}.csv
@@ -97,6 +98,8 @@ def main():
                     [23,18,21,19,22,25,32,33,27,26,13,14,4,34])
             name,header,section=configuration(board,chip,mb,pins)
             assert name in section and name in header and len(name)<55
+            assert f'board_build.f_flash = {80000000 if chip=="esp32s3" else 40000000}L' in section
+            assert ('-DARDUINO_USB_CDC_ON_BOOT=1' in section)==(chip=='esp32s3')
             for invalid in (pins[:-1], pins[:-1]+[pins[0]], [99]+pins[1:], [46 if chip=='esp32s3' else 35]+pins[1:]):
                 try: configuration(board,chip,mb,invalid)
                 except ValueError: continue

@@ -18,6 +18,10 @@
 #define API __declspec(dllexport)
 #else
 #define _POSIX_C_SOURCE 200809L
+#ifdef __APPLE__
+/* RTLD_DEFAULT is a Darwin extension hidden by strict POSIX feature mode. */
+#define _DARWIN_C_SOURCE
+#endif
 #include <stdint.h>
 #include <time.h>
 #include <pthread.h>
