@@ -75,7 +75,7 @@ Use 3.3 V SPI logic and a common ground. Confirm the schematic and avoid pins re
 
 Experimental: original Cardputer (not ADV), original T-Embed, Waveshare 1.47 with external B on GPIO4, StickC Plus, and generic ST7789 boards with active-low A/B. See `include/Button_Setup.h`. Check pin conflicts before testing. Boot also reads device IDs for MPU6050/9250, LIS3DH, ADXL345, VL53L0X, MAX3010x and LSM6DS3. In Tools, GPS reads NMEA RMC, infrared counts edges or sends eight test pulses, SPI tests query nRF24L01/CC1101 and stop when microSD owns the bus.
 
-The external microSD Plus2 profile uses **BLE UART instead of SPP** to leave IRAM for SDSPI, M5Unified and Wi-Fi. Physical wiring and power tests are still required.
+The external microSD Plus2 profile uses **BLE UART instead of SPP** and **Arduino SD over SPI without DMA** to fit alongside M5Unified and Wi-Fi in ESP32 IRAM. It mounts FAT at the same `/sd` path without automatic formatting; other SD profiles use ESP-IDF SDSPI. Physical wiring and power tests are still required.
 
 For other development boards, [boards.csv](boards.csv) lists **187 PlatformIO definitions**, not 187 tested devices. `tools/boards.py` creates an experimental Installer for an external **ST7789 135×240**, two active-low buttons, microSD and a shared I²C/GPS/IR connector. Built-in displays, cameras, keyboards, battery controllers and vendor pin maps are not automatically supported. Select the exact ID and assign every pin from its schematic; disconnect conflicting onboard peripherals. ESP32-C3/C6, ESP32-S2 and other architectures are excluded. The upstream ID `sparkfun_esp32s2_thing_plus_c` identifies the classic ESP32 Thing Plus C despite its name.
 

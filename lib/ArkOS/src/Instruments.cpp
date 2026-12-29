@@ -40,9 +40,11 @@ constexpr int rx=ARKOS_AUX_RX,tx=ARKOS_AUX_TX;
 #else
 constexpr int rx=27,tx=22;
 #endif
+#ifndef ARKOS_PLUS2_SD
 volatile unsigned edges=0;
 void IRAM_ATTR pulse() { ++edges; }
 char sentence[100]; unsigned used=0;
+#endif
 bool infrared() {
     // A fixed 38 kHz optical loopback burst, no learned codes or remote commands.
     // Use a separate LEDC timer from the LCD; leave IRAM for the radio stack.
@@ -121,7 +123,7 @@ bool position(char* s,char* out,size_t n) {
 }
 const char* result() { return status; }
 void stop() {
-#ifdef ARDUINO_ARCH_ESP32
+#if defined(ARDUINO_ARCH_ESP32) && !defined(ARKOS_PLUS2_SD)
     if (gps) { uart_driver_delete(UART_NUM_1); pinMode(rx,INPUT); }
     if (ir) { detachInterrupt(rx); pinMode(rx,INPUT); }
 #endif
@@ -142,6 +144,7 @@ void run(Test test) {
         Board::closeBus(); if (strlen(list)>4) message(list); return;
     }
 #ifdef ARDUINO_ARCH_ESP32
+#ifndef ARKOS_PLUS2_SD
     if (test==Test::GPS) {
         uart_config_t cfg{}; cfg.baud_rate=9600; cfg.data_bits=UART_DATA_8_BITS; cfg.stop_bits=UART_STOP_BITS_1;
         cfg.parity=UART_PARITY_DISABLE; cfg.flow_ctrl=UART_HW_FLOWCTRL_DISABLE; cfg.source_clk=UART_SCLK_APB;
@@ -151,7 +154,9 @@ void run(Test test) {
         snprintf(status,sizeof status,"GPS RX %d / 9600 / RMC...",rx);
     } else if (test==Test::InfraredIn) {
         pinMode(rx,INPUT_PULLUP); edges=0; attachInterrupt(rx,pulse,FALLING); ir=true;
-    } else if (test==Test::InfraredOut) {
+    } else
+#endif
+    if (test==Test::InfraredOut) {
         if (infrared()) snprintf(status,sizeof status,"IR TX GPIO%d / 38 kHz / 8",tx);
 #if !defined(ARKOS_STICK) || defined(ARKOS_RADIO_CS)
     } else radio(test==Test::CC1101);
@@ -161,7 +166,7 @@ void run(Test test) {
 #endif
 }
 void poll(uint32_t now) {
-#ifdef ARDUINO_ARCH_ESP32
+#if defined(ARDUINO_ARCH_ESP32) && !defined(ARKOS_PLUS2_SD)
     if (gps) {
         char bytes[96]; int n=uart_read_bytes(UART_NUM_1,(uint8_t*)bytes,sizeof bytes,0);
         for (int i=0;i<n;++i) {

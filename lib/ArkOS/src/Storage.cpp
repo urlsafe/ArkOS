@@ -14,10 +14,15 @@
 
 #ifdef ARDUINO_ARCH_ESP32
 #include <bootloader_random.h>
+#ifdef ARKOS_PLUS2_SD
+#include <SD.h>
+#include <SPI.h>
+#else
 #include <driver/sdspi_host.h>
 #include <esp_vfs_fat.h>
-#include <mbedtls/md.h>
 #include <sdmmc_cmd.h>
+#endif
+#include <mbedtls/md.h>
 #if defined(ARKOS_SD_CS)
 #define ARK_HAS_SD
 #elif defined(ARKOS_CARDPUTER)
@@ -86,6 +91,14 @@ static_assert(ARKOS_SD_CS!=ARKOS_SD_CLK && ARKOS_SD_CS!=ARKOS_SD_MOSI && ARKOS_S
               "microSD requires four distinct pins");
 constexpr const char* volume="/sd/ArkOS";
 bool mountCard() {
+#ifdef ARKOS_PLUS2_SD
+    // Keep the ESP-IDF SPI/DMA driver out of this IRAM-constrained profile.
+    // Arduino SD still mounts FAT through VFS, with no automatic formatting.
+    static SPIClass bus(VSPI);
+    bus.begin(ARKOS_SD_CLK,ARKOS_SD_MISO,ARKOS_SD_MOSI,ARKOS_SD_CS);
+    if (SD.begin(ARKOS_SD_CS,bus,10000000,"/sd",3,false)) return true;
+    SD.end(); bus.end(); return false;
+#else
     // M5GFX on Cardputer and classic TFT_eSPI button boards drive SPI3.
 #if defined(ARKOS_CARDPUTER) || (defined(ARKOS_BUTTON_BOARD) && !defined(ARKOS_BUTTON_S3))
     constexpr auto controller=SPI2_HOST;
@@ -105,6 +118,7 @@ bool mountCard() {
     if (spi_bus_initialize(controller,&bus,SPI_DMA_CH_AUTO)!=ESP_OK) return false;
     if (esp_vfs_fat_sdspi_mount("/sd",&host,&dev,&opts,&card)==ESP_OK) return true;
     spi_bus_free(controller); return false;
+#endif
 }
 #endif
 #if defined(ARK_HAS_SD) || defined(ARK_GCM_TEST)
